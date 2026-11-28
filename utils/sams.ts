@@ -16,35 +16,89 @@ type TeamLike = {
 type SyncedSeasonTeamLike = {
   seasonUuid?: NullableString;
   sportsclubUuid?: NullableString;
+  updatedAt?: NullableString;
 };
+
+function compareIsoTimestampsDesc(left?: NullableString, right?: NullableString): number {
+  if (!left && !right) return 0;
+  if (!left) return 1;
+  if (!right) return -1;
+  return right.localeCompare(left);
+}
+
+/**
+ * Season UUID from synced teams in DynamoDB (provider `clubSeasonTeamsUpdated` projections).
+ * Stale teams from prior seasons are only removed when the provider sends a new team list;
+ * until then, row counts per season can lie. Prefer the season whose teams were synced most recently.
+ */
+export function resolveSyncedSeasonUuidFromTeams<
+  T extends Pick<SyncedSeasonTeamLike, "seasonUuid" | "updatedAt">,
+>(
+  teams: readonly T[],
+  options?: {
+    onDisagreement?: (seasonUuids: readonly string[]) => void;
+    currentSeasonUuid?: string;
+  },
+): string | undefined {
+  const teamsWithSeason = teams.filter(
+    (team): team is T & { seasonUuid: string } => !!team.seasonUuid,
+  );
+  if (teamsWithSeason.length === 0) return undefined;
+
+  const distinctSeasons = [...new Set(teamsWithSeason.map((team) => team.seasonUuid))];
+  if (distinctSeasons.length > 1) {
+    options?.onDisagreement?.(distinctSeasons);
+  }
+
+  if (options?.currentSeasonUuid) {
+    const hasCurrentSeasonTeam = teamsWithSeason.some(
+      (team) => team.seasonUuid === options.currentSeasonUuid,
+    );
+    if (hasCurrentSeasonTeam) return options.currentSeasonUuid;
+  }
+
+  const newestUpdateBySeason = new Map<string, string>();
+  for (const team of teamsWithSeason) {
+    if (!team.updatedAt) continue;
+    const previous = newestUpdateBySeason.get(team.seasonUuid) ?? "";
+    if (team.updatedAt > previous) {
+      newestUpdateBySeason.set(team.seasonUuid, team.updatedAt);
+    }
+  }
+
+  let bestSeason: string | undefined;
+  let bestUpdatedAt = "";
+  for (const [seasonUuid, updatedAt] of newestUpdateBySeason) {
+    if (updatedAt > bestUpdatedAt) {
+      bestUpdatedAt = updatedAt;
+      bestSeason = seasonUuid;
+    }
+  }
+  if (bestSeason) return bestSeason;
+
+  // Teams without updatedAt: fall back to newest row we can compare.
+  const fallback = [...teamsWithSeason].sort((left, right) =>
+    compareIsoTimestampsDesc(left.updatedAt, right.updatedAt),
+  )[0];
+  return fallback?.seasonUuid;
+}
 
 export function pickSyncedSeasonUuid(
   teams: readonly SyncedSeasonTeamLike[],
   preferredSportsclubUuids: readonly string[] = [],
+  options?: {
+    onDisagreement?: (seasonUuids: readonly string[]) => void;
+    currentSeasonUuid?: string;
+  },
 ): string | undefined {
-  const pool =
-    preferredSportsclubUuids.length > 0
-      ? teams.filter(
-          (team) => team.sportsclubUuid && preferredSportsclubUuids.includes(team.sportsclubUuid),
-        )
-      : teams;
-
-  const seasonCounts = new Map<string, number>();
-  for (const team of pool) {
-    if (!team.seasonUuid) continue;
-    seasonCounts.set(team.seasonUuid, (seasonCounts.get(team.seasonUuid) ?? 0) + 1);
+  if (preferredSportsclubUuids.length > 0) {
+    const preferred = new Set(preferredSportsclubUuids);
+    const scopedTeams = teams.filter(
+      (team) => team.sportsclubUuid && preferred.has(team.sportsclubUuid),
+    );
+    return resolveSyncedSeasonUuidFromTeams(scopedTeams, options);
   }
-
-  let bestSeason: string | undefined;
-  let bestCount = 0;
-  for (const [seasonUuid, count] of seasonCounts) {
-    if (count > bestCount) {
-      bestCount = count;
-      bestSeason = seasonUuid;
-    }
-  }
-
-  return bestSeason;
+  return resolveSyncedSeasonUuidFromTeams(teams, options);
 }
 
 type MatchLike = {

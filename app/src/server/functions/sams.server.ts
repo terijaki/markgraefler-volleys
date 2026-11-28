@@ -116,7 +116,11 @@ async function resolveSyncedSeasonUuid(): Promise<string | undefined> {
   try {
     const syncedTeams = await getAllSamsTeams();
     const preferredSportsclubUuids = await resolveConfiguredSamsSportsclubUuidsFromStorage();
-    return pickSyncedSeasonUuid(syncedTeams.items, preferredSportsclubUuids);
+    return pickSyncedSeasonUuid(syncedTeams.items, preferredSportsclubUuids, {
+      onDisagreement: (seasonUuids) => {
+        console.warn("Synced SAMS teams disagree on season UUID", { seasonUuids });
+      },
+    });
   } catch (error) {
     console.warn("Failed to resolve synced SAMS season UUID; continuing without season filter", {
       error: error instanceof Error ? error.message : String(error),
