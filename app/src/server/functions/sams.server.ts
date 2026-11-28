@@ -34,6 +34,7 @@ import {
 import { parseServerData } from "../schema-parse";
 import {
   dedupeSamsMatchesByUuid,
+  isSamsProjectionMatchDecided,
   pickSyncedSeasonUuid,
   SAMS_TARGET_CLUB_SLUGS,
   shouldResolveDefaultSamsSportsclubs,
@@ -116,7 +117,11 @@ async function resolveSyncedSeasonUuid(): Promise<string | undefined> {
   try {
     const syncedTeams = await getAllSamsTeams();
     const preferredSportsclubUuids = await resolveConfiguredSamsSportsclubUuidsFromStorage();
-    return pickSyncedSeasonUuid(syncedTeams.items, preferredSportsclubUuids);
+    return pickSyncedSeasonUuid(syncedTeams.items, preferredSportsclubUuids, {
+      onDisagreement: (seasonUuids) => {
+        console.warn("Synced SAMS teams disagree on season UUID", { seasonUuids });
+      },
+    });
   } catch (error) {
     console.warn("Failed to resolve synced SAMS season UUID; continuing without season filter", {
       error: error instanceof Error ? error.message : String(error),
@@ -283,13 +288,8 @@ export async function loadScheduleMatchesForSamsTeamUuids(
   return dedupeSamsMatchesByUuid(matchesByTeam.flat());
 }
 
-function isPastProjectionMatch(
-  match: { results?: { winner?: string | null } | null; date?: string | null },
-  anchor = dayjs(),
-): boolean {
-  if (match.results?.winner) return true;
-  if (match.date && anchor.isAfter(dayjs(match.date), "day")) return true;
-  return false;
+function isPastProjectionMatch(match: Parameters<typeof isSamsProjectionMatchDecided>[0]): boolean {
+  return isSamsProjectionMatchDecided(match);
 }
 
 async function buildMatchesResponse(

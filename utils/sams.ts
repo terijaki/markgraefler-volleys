@@ -16,35 +16,71 @@ type TeamLike = {
 type SyncedSeasonTeamLike = {
   seasonUuid?: NullableString;
   sportsclubUuid?: NullableString;
+  updatedAt?: NullableString;
 };
+
+function compareIsoTimestampsDesc(left?: NullableString, right?: NullableString): number {
+  if (!left && !right) return 0;
+  if (!left) return 1;
+  if (!right) return -1;
+  return right.localeCompare(left);
+}
+
+/** Season UUID from synced teams in DynamoDB (not SAMS live currentSeason). */
+export function resolveSyncedSeasonUuidFromTeams<
+  T extends Pick<SyncedSeasonTeamLike, "seasonUuid" | "updatedAt">,
+>(
+  teams: readonly T[],
+  options?: { onDisagreement?: (seasonUuids: readonly string[]) => void },
+): string | undefined {
+  const teamsWithSeason = teams.filter(
+    (team): team is T & { seasonUuid: string } => !!team.seasonUuid,
+  );
+  if (teamsWithSeason.length === 0) return undefined;
+
+  const counts = new Map<string, number>();
+  for (const team of teamsWithSeason) {
+    counts.set(team.seasonUuid, (counts.get(team.seasonUuid) ?? 0) + 1);
+  }
+
+  const distinctSeasons = [...counts.keys()];
+  if (distinctSeasons.length > 1) {
+    options?.onDisagreement?.(distinctSeasons);
+  }
+
+  const maxCount = Math.max(...counts.values());
+  const topSeasons = new Set(
+    [...counts.entries()].filter(([, count]) => count === maxCount).map(([uuid]) => uuid),
+  );
+
+  const candidates = teamsWithSeason.filter((team) => topSeasons.has(team.seasonUuid));
+  candidates.sort((left, right) => compareIsoTimestampsDesc(left.updatedAt, right.updatedAt));
+
+  return candidates[0]?.seasonUuid;
+}
 
 export function pickSyncedSeasonUuid(
   teams: readonly SyncedSeasonTeamLike[],
   preferredSportsclubUuids: readonly string[] = [],
+  options?: { onDisagreement?: (seasonUuids: readonly string[]) => void },
 ): string | undefined {
-  const pool =
-    preferredSportsclubUuids.length > 0
-      ? teams.filter(
-          (team) => team.sportsclubUuid && preferredSportsclubUuids.includes(team.sportsclubUuid),
-        )
-      : teams;
-
-  const seasonCounts = new Map<string, number>();
-  for (const team of pool) {
-    if (!team.seasonUuid) continue;
-    seasonCounts.set(team.seasonUuid, (seasonCounts.get(team.seasonUuid) ?? 0) + 1);
+  if (preferredSportsclubUuids.length > 0) {
+    const preferred = new Set(preferredSportsclubUuids);
+    const scopedTeams = teams.filter(
+      (team) => team.sportsclubUuid && preferred.has(team.sportsclubUuid),
+    );
+    return resolveSyncedSeasonUuidFromTeams(scopedTeams, options);
   }
+  return resolveSyncedSeasonUuidFromTeams(teams, options);
+}
 
-  let bestSeason: string | undefined;
-  let bestCount = 0;
-  for (const [seasonUuid, count] of seasonCounts) {
-    if (count > bestCount) {
-      bestCount = count;
-      bestSeason = seasonUuid;
-    }
-  }
+type ProjectionMatchLike = {
+  results?: { winner?: NullableString } | null;
+};
 
-  return bestSeason;
+/** True when a schedule projection match should be treated as already played (matches team pages). */
+export function isSamsProjectionMatchDecided(match: ProjectionMatchLike): boolean {
+  return !!match.results?.winner;
 }
 
 type MatchLike = {
