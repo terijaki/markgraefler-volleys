@@ -1,6 +1,3 @@
-import { injectLambdaContext } from "@aws-lambda-powertools/logger/middleware";
-import { captureLambdaHandler } from "@aws-lambda-powertools/tracer/middleware";
-import middy from "@middy/core";
 import type { SQSEvent, SQSHandler } from "aws-lambda";
 import {
   parseSamsEventFromSqsBody,
@@ -30,8 +27,8 @@ import {
 import type { RosterOfficial, RosterPlayer } from "./types";
 import { SamsProviderProcessorLambdaEnvironmentSchema } from "./types";
 
-const { logger, tracer } = createLambdaResources("sams-provider-processor");
-const docClient = createDynamoDocClient(tracer);
+const { logger } = createLambdaResources("sams-provider-processor");
+const docClient = createDynamoDocClient();
 
 const env = parseLambdaEnv(SamsProviderProcessorLambdaEnvironmentSchema);
 const TABLE_NAME = env.SAMS_TABLE_NAME;
@@ -508,6 +505,4 @@ const lambdaHandler: SQSHandler = async (event: SQSEvent) => {
   return { batchItemFailures };
 };
 
-export const handler = Sentry.wrapHandler(
-  middy(lambdaHandler).use(injectLambdaContext(logger)).use(captureLambdaHandler(tracer)),
-);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });

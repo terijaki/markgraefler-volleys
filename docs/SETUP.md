@@ -25,9 +25,8 @@ CDK_MONITORING_ALERT_EMAIL="you@example.com"
 # Auth
 BETTER_AUTH_SECRET=""
 
-# Sentry
+# Sentry (build-time source maps; runtime environment uses CDK_ENVIRONMENT on Lambda)
 SENTRY_AUTH_TOKEN=""
-SENTRY_ENVIRONMENT="development"
 ```
 
 ## AWS Authentication

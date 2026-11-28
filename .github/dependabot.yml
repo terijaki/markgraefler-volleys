@@ -16,7 +16,6 @@ updates:
       aws:
         patterns:
           - "@aws-sdk/*"
-          - "@aws-lambda-powertools/*"
           - "@smithy/*"
           - "aws-cdk*"
           - "aws-sdk-client-mock"
@@ -46,7 +45,6 @@ updates:
           - "varlock"
           - "@varlock/*"
           - "zod"
-          - "@middy/*"
           - "dayjs"
           - "ts-ics"
           - "@behold/*"
