@@ -40,8 +40,8 @@ const lambdaHandler = async (event: EventBridgeEvent<string, unknown>) => {
 
   if (!response.ok) {
     const msg = `Behold feed returned ${response.status}`;
-    logger.warn(msg);
-    Sentry.captureMessage(msg, "warning");
+    logger.error(msg, { status: response.status });
+    Sentry.captureException(new Error(msg), { extra: { status: response.status } });
     return { statusCode: response.status, body: msg };
   }
 

@@ -4,14 +4,12 @@ import { resolveSentryEnvironment } from "@/utils/sentry-environment";
 
 const sentryEnvironment = resolveSentryEnvironment();
 
-// Initialize Sentry at module load time (cold start)
+// Initialize Sentry at module load time (cold start). Uncaught errors are reported via wrapHandler.
 Sentry.init({
   dsn: SentryConfig.dsn,
   environment: sentryEnvironment,
   enabled: Boolean(SentryConfig.dsn),
   tracesSampleRate: 0.2,
-  // Auto-capture uncaught exceptions and unhandled rejections
-  integrations: [Sentry.captureConsoleIntegration({ levels: ["error"] })],
   beforeSend(event) {
     // Suppress the specific DEP0169 url.parse() deprecation warning from third-party
     // dependencies (e.g. h3/Nitro) that we can't fix ourselves

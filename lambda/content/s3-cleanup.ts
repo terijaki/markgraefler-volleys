@@ -125,6 +125,7 @@ async function deleteS3Object(s3Key: string): Promise<void> {
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`Failed to delete S3 object ${s3Key}: ${errorMessage}`);
+    Sentry.captureException(error, { extra: { s3Key } });
     // Don't throw - continue processing other objects
   }
 }
@@ -159,6 +160,7 @@ async function findImageFilesByPrefix(bucket: string, imageKey: string): Promise
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`Failed to list S3 objects with prefix from ${imageKey}: ${errorMessage}`);
+    Sentry.captureException(error, { extra: { imageKey } });
     // Return the original key as fallback - at least delete that
     return [imageKey];
   }
