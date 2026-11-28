@@ -22,11 +22,8 @@
  * is needed.
  */
 
-import { injectLambdaContext } from "@aws-lambda-powertools/logger/middleware";
-import { captureLambdaHandler } from "@aws-lambda-powertools/tracer/middleware";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import middy from "@middy/core";
 import { createMembersRepository } from "@/lib/db/repositories";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
@@ -35,7 +32,7 @@ import { createLambdaResources } from "../utils/resources";
 import { Sentry } from "../utils/sentry";
 import { MailForwardLambdaEnvironmentSchema, S3ObjectCreatedEventSchema } from "./types";
 
-const { logger, tracer } = createLambdaResources("mail-forward");
+const { logger } = createLambdaResources("mail-forward");
 
 const env = parseLambdaEnv(MailForwardLambdaEnvironmentSchema);
 const CONTENT_TABLE_NAME = env.CONTENT_TABLE_NAME;
@@ -54,8 +51,8 @@ const dynamoBaseClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(dynamoBaseClient);
 const membersRepository = createMembersRepository(docClient, CONTENT_TABLE_NAME);
 
-const s3 = tracer.captureAWSv3Client(new S3Client({}));
-const ses = tracer.captureAWSv3Client(new SESv2Client({}));
+const s3 = new S3Client({});
+const ses = new SESv2Client({});
 
 type ParsedOriginalSender = {
   name: string;
@@ -786,6 +783,7 @@ async function sendForwardedEmail(input: SendForwardedEmailInput): Promise<Forwa
 }
 
 const lambdaHandler = async (event: unknown) => {
+  logger.debug("Lambda invocation", { event });
   const parsed = S3ObjectCreatedEventSchema.safeParse(event);
   if (!parsed.success) {
     logger.warn("Event does not match S3ObjectCreated shape — skipping", { error: parsed.error });
@@ -1017,8 +1015,4 @@ const lambdaHandler = async (event: unknown) => {
   };
 };
 
-export const handler = Sentry.wrapHandler(
-  middy(lambdaHandler)
-    .use(captureLambdaHandler(tracer))
-    .use(injectLambdaContext(logger, { logEvent: true })),
-);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });

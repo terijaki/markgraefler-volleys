@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig, lazyPlugins } from "vite-plus";
 import { localAwsResourceEnvPlugin } from "./app/vite/localAwsResourceEnv.ts";
 
@@ -17,7 +18,7 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   fmt: {
-    ignorePatterns: ["app/src/routeTree.gen.ts", "env.d.ts"],
+    ignorePatterns: ["app/src/routeTree.gen.ts", "env.d.ts", "app/lambda/aws-lambda-streaming.ts"],
   },
   lint: {
     ignorePatterns: ["app/src/routeTree.gen.ts"],
@@ -53,6 +54,11 @@ export default defineConfig({
         preset: "aws-lambda",
         awsLambda: {
           streaming: true,
+        },
+        hooks: {
+          "rollup:before"(_nitro, rollupConfig) {
+            rollupConfig.input = resolve(process.cwd(), "app/lambda/aws-lambda-streaming.ts");
+          },
         },
         output: {
           publicDir: "app/.output/public",
@@ -91,8 +97,10 @@ export default defineConfig({
       react(),
       babelModule.default({ presets: [reactModule.reactCompilerPreset()] }),
       sentryTanstackStart({
-        org: "volleyballclub-mullheim-ev",
-        project: "volleyball-webapp",
+        // Sentry org/project slugs (EU region via sentryUrl below).
+        org: "markgraefler-volleys",
+        project: "markgraefler-volleys-website",
+        sentryUrl: "https://de.sentry.io",
         authToken: process.env.SENTRY_AUTH_TOKEN,
         silent: !isProd,
       }),
@@ -123,8 +131,6 @@ export default defineConfig({
     include: ["**/*.test.ts", "**/*.test.tsx"],
     reporters: process.env.GITHUB_ACTIONS === "true" ? ["agent", "github-actions"] : ["agent"],
     env: {
-      // Suppress Powertools structured log output during tests
-      POWERTOOLS_LOG_LEVEL: "SILENT",
       // Suppress jsii deprecation warnings from aws-cdk-lib
       JSII_DEPRECATED: "quiet",
       CONTENT_TABLE_NAME: "test-content-table",

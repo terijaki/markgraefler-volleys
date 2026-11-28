@@ -102,6 +102,7 @@ export const processImage = async (
       variants[`${size}w`] = jpegKey;
     } catch (error) {
       console.error(`Failed to generate JPEG variant ${size}w:`, error);
+      Sentry.captureException(error);
     }
 
     try {
@@ -111,6 +112,7 @@ export const processImage = async (
       variants[`${size}w-webp`] = webpKey;
     } catch (error) {
       console.error(`Failed to generate WebP variant ${size}w:`, error);
+      Sentry.captureException(error);
     }
   }
 
@@ -142,6 +144,7 @@ const lambdaHandler = async (event: ProcessImagePayload): Promise<ProcessingJobR
     };
   } catch (error) {
     console.error(`Error processing image: ${error}`);
+    Sentry.captureException(error);
     return {
       originalKey: key,
       variants: {},
@@ -151,4 +154,4 @@ const lambdaHandler = async (event: ProcessImagePayload): Promise<ProcessingJobR
   }
 };
 
-export const handler = Sentry.wrapHandler(lambdaHandler);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });

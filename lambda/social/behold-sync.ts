@@ -13,9 +13,6 @@
  *   SK: `feed`
  */
 
-import { injectLambdaContext } from "@aws-lambda-powertools/logger/middleware";
-import { captureLambdaHandler } from "@aws-lambda-powertools/tracer/middleware";
-import middy from "@middy/core";
 import type { EventBridgeEvent } from "aws-lambda";
 import dayjs from "dayjs";
 import { writeBeholdFeed } from "@/lib/db/social-feed-store";
@@ -24,8 +21,8 @@ import { createDynamoDocClient, createLambdaResources } from "../utils/resources
 import { Sentry } from "../utils/sentry";
 import { BeholdFeedSchema, BeholdSyncLambdaEnvironmentSchema, type BeholdPost } from "./types";
 
-const { logger, tracer } = createLambdaResources("behold-sync");
-const docClient = createDynamoDocClient(tracer);
+const { logger } = createLambdaResources("behold-sync");
+const docClient = createDynamoDocClient();
 
 const env = parseLambdaEnv(BeholdSyncLambdaEnvironmentSchema);
 
@@ -43,8 +40,8 @@ const lambdaHandler = async (event: EventBridgeEvent<string, unknown>) => {
 
   if (!response.ok) {
     const msg = `Behold feed returned ${response.status}`;
-    logger.warn(msg);
-    Sentry.captureMessage(msg, "warning");
+    logger.error(msg, { status: response.status });
+    Sentry.captureException(new Error(msg), { extra: { status: response.status } });
     return { statusCode: response.status, body: msg };
   }
 
@@ -74,6 +71,4 @@ const lambdaHandler = async (event: EventBridgeEvent<string, unknown>) => {
   };
 };
 
-export const handler = Sentry.wrapHandler(
-  middy(lambdaHandler).use(injectLambdaContext(logger)).use(captureLambdaHandler(tracer)),
-);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });
