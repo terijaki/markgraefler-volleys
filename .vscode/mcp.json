@@ -1,7 +1,7 @@
 {
   "servers": {
     "Sentry.io": {
-      "url": "https://mcp.sentry.dev/mcp/volleyballclub-mullheim-ev",
+      "url": "https://mcp.sentry.dev/mcp/markgraefler-volleys",
       "type": "http"
     },
     "CloudWatch MCP Server": {

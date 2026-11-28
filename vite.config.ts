@@ -97,8 +97,8 @@ export default defineConfig({
       react(),
       babelModule.default({ presets: [reactModule.reactCompilerPreset()] }),
       sentryTanstackStart({
-        org: "volleyballclub-mullheim-ev",
-        project: "volleyball-webapp",
+        org: "markgraefler-volleys",
+        project: "markgraefler-volleys-website",
         authToken: process.env.SENTRY_AUTH_TOKEN,
         silent: !isProd,
       }),
