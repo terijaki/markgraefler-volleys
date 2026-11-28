@@ -6,10 +6,16 @@ import { handleGetSamsMatches, handleLoadMatchesIndexRouteData } from "./sams.se
 const mockGetAllSamsTeams = vi.fn();
 const mockGetSamsClubByNameSlug = vi.fn();
 const mockListMatchesForSportsclubs = vi.fn();
+const mockListMatchesForTeam = vi.fn();
+const mockHandleListTeams = vi.fn();
 
 vi.mock("../queries", () => ({
   getAllSamsTeams: () => mockGetAllSamsTeams(),
   getSamsClubByNameSlug: (slug: string) => mockGetSamsClubByNameSlug(slug),
+}));
+
+vi.mock("./teams.server", () => ({
+  handleListTeams: () => mockHandleListTeams(),
 }));
 
 vi.mock("@/lib/db/repositories", async (importOriginal) => {
@@ -18,7 +24,7 @@ vi.mock("@/lib/db/repositories", async (importOriginal) => {
     ...actual,
     samsScheduleProjectionRepository: {
       listMatchesForSportsclubs: (...args: unknown[]) => mockListMatchesForSportsclubs(...args),
-      listMatchesForTeam: vi.fn(async () => []),
+      listMatchesForTeam: (...args: unknown[]) => mockListMatchesForTeam(...args),
     },
   };
 });
@@ -27,9 +33,9 @@ const futureUndecided: SamsProjectionMatchInput = {
   uuid: "match-future",
   date: dayjs().add(14, "day").format("YYYY-MM-DD"),
   leagueUuid: "league-1",
-  host: "team-1",
+  host: "team-current",
   _embedded: {
-    team1: { uuid: "team-1", name: "Home", sportsclubUuid: "club-mv" },
+    team1: { uuid: "team-current", name: "Home", sportsclubUuid: "club-mv" },
     team2: { uuid: "team-2", name: "Guest", sportsclubUuid: "club-other" },
   },
 };
@@ -38,12 +44,32 @@ const pastUndecided: SamsProjectionMatchInput = {
   uuid: "match-past-undecided",
   date: dayjs().subtract(30, "day").format("YYYY-MM-DD"),
   leagueUuid: "league-1",
-  host: "team-1",
+  host: "team-current",
   _embedded: {
-    team1: { uuid: "team-1", name: "Home", sportsclubUuid: "club-mv" },
+    team1: { uuid: "team-current", name: "Home", sportsclubUuid: "club-mv" },
     team2: { uuid: "team-2", name: "Guest", sportsclubUuid: "club-other" },
   },
 };
+
+function mockDefaultTeamsAndClubs() {
+  mockGetAllSamsTeams.mockResolvedValue({
+    items: [
+      {
+        uuid: "team-current",
+        sportsclubUuid: "club-mv",
+        seasonUuid: "season-current",
+        updatedAt: "2026-09-15T00:00:00.000Z",
+      },
+    ],
+  });
+  mockGetSamsClubByNameSlug.mockResolvedValue({
+    sportsclubUuid: "club-mv",
+    nameSlug: "markgraefler-volleys",
+  });
+  mockHandleListTeams.mockResolvedValue({
+    items: [{ id: "cms-1", sbvvTeamId: "team-current", slug: "herren1", name: "Herren 1" }],
+  });
+}
 
 describe("handleGetSamsMatches future range", () => {
   afterEach(() => {
@@ -66,6 +92,22 @@ describe("handleGetSamsMatches future range", () => {
     expect(response.matches).toHaveLength(1);
     expect(response.matches[0]?.uuid).toBe("match-future");
   });
+
+  it("falls back to CMS-linked team schedules when the club projection is empty", async () => {
+    mockDefaultTeamsAndClubs();
+    mockListMatchesForSportsclubs.mockResolvedValue([]);
+    mockListMatchesForTeam.mockResolvedValue([pastUndecided, futureUndecided]);
+
+    const response = await handleGetSamsMatches({
+      range: "future",
+      season: "season-current",
+    });
+
+    expect(mockListMatchesForSportsclubs).toHaveBeenCalled();
+    expect(mockListMatchesForTeam).toHaveBeenCalledWith("team-current", "season-current");
+    expect(response.matches).toHaveLength(1);
+    expect(response.matches[0]?.uuid).toBe("match-future");
+  });
 });
 
 describe("handleLoadMatchesIndexRouteData", () => {
@@ -73,23 +115,23 @@ describe("handleLoadMatchesIndexRouteData", () => {
     vi.clearAllMocks();
   });
 
-  it("loads the schedule for the most recently synced season when stale teams outnumber current", async () => {
+  it("loads future matches from each CMS-linked SAMS team and its season (not the club row)", async () => {
+    mockDefaultTeamsAndClubs();
+    mockListMatchesForTeam.mockResolvedValue([pastUndecided, futureUndecided]);
+
+    const result = await handleLoadMatchesIndexRouteData();
+
+    expect(mockListMatchesForSportsclubs).not.toHaveBeenCalled();
+    expect(mockListMatchesForTeam).toHaveBeenCalledWith("team-current", "season-current");
+    expect(result.matches?.matches).toHaveLength(1);
+    expect(result.matches?.matches[0]?.uuid).toBe("match-future");
+  });
+
+  it("loads when stale rows exist but the CMS team still points at the current season", async () => {
     mockGetAllSamsTeams.mockResolvedValue({
       items: [
         {
           uuid: "team-legacy-1",
-          sportsclubUuid: "club-mv",
-          seasonUuid: "season-legacy",
-          updatedAt: "2025-08-01T00:00:00.000Z",
-        },
-        {
-          uuid: "team-legacy-2",
-          sportsclubUuid: "club-mv",
-          seasonUuid: "season-legacy",
-          updatedAt: "2025-08-02T00:00:00.000Z",
-        },
-        {
-          uuid: "team-legacy-3",
           sportsclubUuid: "club-mv",
           seasonUuid: "season-legacy",
           updatedAt: "2025-08-03T00:00:00.000Z",
@@ -106,19 +148,14 @@ describe("handleLoadMatchesIndexRouteData", () => {
       sportsclubUuid: "club-mv",
       nameSlug: "markgraefler-volleys",
     });
-    mockListMatchesForSportsclubs.mockImplementation(
-      async (_uuids: string[], seasonUuid?: string) => {
-        if (seasonUuid === "season-current") {
-          return [futureUndecided];
-        }
-        return [];
-      },
-    );
+    mockHandleListTeams.mockResolvedValue({
+      items: [{ id: "cms-1", sbvvTeamId: "team-current", slug: "herren1", name: "Herren 1" }],
+    });
+    mockListMatchesForTeam.mockResolvedValue([futureUndecided]);
 
     const result = await handleLoadMatchesIndexRouteData();
 
-    expect(mockListMatchesForSportsclubs).toHaveBeenCalledWith(["club-mv"], "season-current");
+    expect(mockListMatchesForTeam).toHaveBeenCalledWith("team-current", "season-current");
     expect(result.matches?.matches).toHaveLength(1);
-    expect(result.matches?.matches[0]?.uuid).toBe("match-future");
   });
 });

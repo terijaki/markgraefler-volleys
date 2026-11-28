@@ -247,6 +247,13 @@ async function loadMatchesFromProjections({
       sportsclubUuids,
       season,
     );
+    // Club schedule rows can be empty while per-team schedules exist (team pages load by team UUID).
+    if (matches.length === 0) {
+      const cmsLinkedTeamUuids = await resolveCmsLinkedSamsTeamUuids();
+      if (cmsLinkedTeamUuids.length > 0) {
+        matches = await loadScheduleMatchesForSamsTeamUuids(cmsLinkedTeamUuids);
+      }
+    }
   }
 
   if (league) {
@@ -254,6 +261,14 @@ async function loadMatchesFromProjections({
   }
 
   return dedupeSamsMatchesByUuid(matches);
+}
+
+async function resolveCmsLinkedSamsTeamUuids(): Promise<string[]> {
+  const { handleListTeams } = await import("./teams.server");
+  const { items } = await handleListTeams();
+  return items
+    .map((team) => team.sbvvTeamId)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
 /** Schedule projection matches for one or more SAMS team UUIDs (ICS calendar, etc.). */
@@ -523,19 +538,26 @@ export async function handleLoadTabelleRouteData() {
 }
 
 export async function handleLoadMatchesIndexRouteData() {
-  const [samsTeamsResult, sportsclubUuids] = await Promise.all([
-    getAllSamsTeams(),
-    resolveConfiguredSamsSportsclubUuidsFromStorage(),
-  ]);
+  const cmsLinkedTeamUuids = await resolveCmsLinkedSamsTeamUuids();
+  if (cmsLinkedTeamUuids.length === 0) {
+    return { matches: undefined };
+  }
 
-  const seasonUuid = pickSyncedSeasonUuid(samsTeamsResult.items, sportsclubUuids);
-  const projectionContext: SamsProjectionLoadContext = { seasonUuid, sportsclubUuids };
+  const allMatches = await loadScheduleMatchesForSamsTeamUuids(cmsLinkedTeamUuids);
+  const futureMatches = allMatches
+    .filter((match) => !isPastProjectionMatch(match))
+    .sort((a, b) => (!a.date ? 1 : !b.date ? -1 : dayjs(a.date).isBefore(dayjs(b.date)) ? -1 : 1));
 
-  const matches = await loadSamsMatchesProjection(
-    { range: "future", season: seasonUuid },
-    projectionContext,
+  if (futureMatches.length === 0) {
+    return { matches: undefined };
+  }
+
+  const matches = parseServerData(
+    LeagueMatchesResponseSchema,
+    { matches: futureMatches, timestamp: new Date().toISOString() },
+    "Failed to parse SAMS matches index response",
   );
-  return { matches: matches ?? undefined };
+  return { matches };
 }
 
 export async function handleListSamsClubs() {
