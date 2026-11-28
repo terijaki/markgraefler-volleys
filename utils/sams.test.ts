@@ -3,7 +3,6 @@ import {
   dedupeSamsMatchesByUuid,
   getOwnedSamsSportsclubUuids,
   getOwnedSamsTeamUuids,
-  isSamsProjectionMatchDecided,
   pickSyncedSeasonUuid,
   resolveConfiguredSamsSportsclubUuids,
   resolveSyncedSeasonUuidFromTeams,
@@ -67,34 +66,57 @@ describe("dedupeSamsMatchesByUuid", () => {
 describe("resolveSyncedSeasonUuidFromTeams", () => {
   it("returns the unanimous season UUID when all teams agree", () => {
     expect(
-      resolveSyncedSeasonUuidFromTeams([{ seasonUuid: "season-a" }, { seasonUuid: "season-a" }]),
-    ).toBe("season-a");
-  });
-
-  it("returns the majority season UUID", () => {
-    expect(
-      resolveSyncedSeasonUuidFromTeams([
-        { seasonUuid: "season-a" },
-        { seasonUuid: "season-a" },
-        { seasonUuid: "season-b" },
-      ]),
-    ).toBe("season-a");
-  });
-
-  it("breaks ties by most recently updated team", () => {
-    expect(
       resolveSyncedSeasonUuidFromTeams([
         { seasonUuid: "season-a", updatedAt: "2026-01-01T00:00:00.000Z" },
-        { seasonUuid: "season-b", updatedAt: "2026-02-01T00:00:00.000Z" },
+        { seasonUuid: "season-a", updatedAt: "2026-01-02T00:00:00.000Z" },
       ]),
-    ).toBe("season-b");
+    ).toBe("season-a");
+  });
+
+  it("prefers the season with the newest team sync even when stale rows outnumber it", () => {
+    expect(
+      resolveSyncedSeasonUuidFromTeams([
+        {
+          seasonUuid: "season-legacy",
+          updatedAt: "2025-08-01T00:00:00.000Z",
+        },
+        {
+          seasonUuid: "season-legacy",
+          updatedAt: "2025-08-02T00:00:00.000Z",
+        },
+        {
+          seasonUuid: "season-legacy",
+          updatedAt: "2025-08-03T00:00:00.000Z",
+        },
+        {
+          seasonUuid: "season-current",
+          updatedAt: "2026-09-15T00:00:00.000Z",
+        },
+      ]),
+    ).toBe("season-current");
+  });
+
+  it("prefers an explicit current season when configured teams exist for it", () => {
+    expect(
+      resolveSyncedSeasonUuidFromTeams(
+        [
+          { seasonUuid: "season-legacy", updatedAt: "2026-10-01T00:00:00.000Z" },
+          { seasonUuid: "season-current", updatedAt: "2026-09-01T00:00:00.000Z" },
+        ],
+        { currentSeasonUuid: "season-current" },
+      ),
+    ).toBe("season-current");
   });
 
   it("calls onDisagreement when multiple seasons are present", () => {
     const onDisagreement = vi.fn();
-    resolveSyncedSeasonUuidFromTeams([{ seasonUuid: "season-a" }, { seasonUuid: "season-b" }], {
-      onDisagreement,
-    });
+    resolveSyncedSeasonUuidFromTeams(
+      [
+        { seasonUuid: "season-a", updatedAt: "2026-01-01T00:00:00.000Z" },
+        { seasonUuid: "season-b", updatedAt: "2026-02-01T00:00:00.000Z" },
+      ],
+      { onDisagreement },
+    );
     expect(onDisagreement).toHaveBeenCalledWith(["season-a", "season-b"]);
   });
 
@@ -104,28 +126,9 @@ describe("resolveSyncedSeasonUuidFromTeams", () => {
 });
 
 describe("pickSyncedSeasonUuid", () => {
-  it("prefers the season with the most teams for configured clubs", () => {
+  it("scopes configured clubs before choosing the newest synced season", () => {
     const seasonUuid = pickSyncedSeasonUuid(
       [
-        { sportsclubUuid: "club-mv", seasonUuid: "season-legacy" },
-        { sportsclubUuid: "club-mv", seasonUuid: "season-current" },
-        { sportsclubUuid: "club-mv", seasonUuid: "season-current" },
-        { sportsclubUuid: "club-mv", seasonUuid: "season-current" },
-      ],
-      ["club-mv"],
-    );
-
-    expect(seasonUuid).toBe("season-current");
-  });
-
-  it("breaks equal team counts by updatedAt instead of stable map iteration", () => {
-    const seasonUuid = pickSyncedSeasonUuid(
-      [
-        {
-          sportsclubUuid: "club-mv",
-          seasonUuid: "season-legacy",
-          updatedAt: "2025-08-01T00:00:00.000Z",
-        },
         {
           sportsclubUuid: "club-mv",
           seasonUuid: "season-legacy",
@@ -137,25 +140,14 @@ describe("pickSyncedSeasonUuid", () => {
           updatedAt: "2026-09-01T00:00:00.000Z",
         },
         {
-          sportsclubUuid: "club-mv",
-          seasonUuid: "season-current",
-          updatedAt: "2026-09-01T00:00:00.000Z",
+          sportsclubUuid: "club-other",
+          seasonUuid: "season-other",
+          updatedAt: "2026-12-01T00:00:00.000Z",
         },
       ],
       ["club-mv"],
     );
 
     expect(seasonUuid).toBe("season-current");
-  });
-});
-
-describe("isSamsProjectionMatchDecided", () => {
-  it("treats matches without a winner as upcoming", () => {
-    expect(isSamsProjectionMatchDecided({ results: undefined })).toBe(false);
-    expect(isSamsProjectionMatchDecided({ results: { winner: null } })).toBe(false);
-  });
-
-  it("treats matches with a recorded winner as past", () => {
-    expect(isSamsProjectionMatchDecided({ results: { winner: "team-home" } })).toBe(true);
   });
 });

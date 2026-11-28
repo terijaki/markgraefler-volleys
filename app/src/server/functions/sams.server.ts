@@ -34,7 +34,6 @@ import {
 import { parseServerData } from "../schema-parse";
 import {
   dedupeSamsMatchesByUuid,
-  isSamsProjectionMatchDecided,
   pickSyncedSeasonUuid,
   SAMS_TARGET_CLUB_SLUGS,
   shouldResolveDefaultSamsSportsclubs,
@@ -288,8 +287,13 @@ export async function loadScheduleMatchesForSamsTeamUuids(
   return dedupeSamsMatchesByUuid(matchesByTeam.flat());
 }
 
-function isPastProjectionMatch(match: Parameters<typeof isSamsProjectionMatchDecided>[0]): boolean {
-  return isSamsProjectionMatchDecided(match);
+function isPastProjectionMatch(
+  match: { results?: { winner?: string | null } | null; date?: string | null },
+  anchor = dayjs(),
+): boolean {
+  if (match.results?.winner) return true;
+  if (match.date && anchor.isAfter(dayjs(match.date), "day")) return true;
+  return false;
 }
 
 async function buildMatchesResponse(
