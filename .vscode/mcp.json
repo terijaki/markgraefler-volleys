@@ -1,7 +1,7 @@
 {
   "servers": {
     "Sentry.io": {
-      "url": "https://mcp.sentry.dev/mcp/markgrafler-volleys",
+      "url": "https://mcp.sentry.dev/mcp/markgraefler-volleys",
       "type": "http"
     },
     "CloudWatch MCP Server": {

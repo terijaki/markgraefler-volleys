@@ -97,8 +97,8 @@ export default defineConfig({
       react(),
       babelModule.default({ presets: [reactModule.reactCompilerPreset()] }),
       sentryTanstackStart({
-        // Org `markgrafler-volleys` (no "e") and project `markgraefler-volleys-website` (with "ae") — verified in Sentry; intentional mismatch.
-        org: "markgrafler-volleys",
+        // Sentry org/project slugs (EU region via sentryUrl below).
+        org: "markgraefler-volleys",
         project: "markgraefler-volleys-website",
         sentryUrl: "https://de.sentry.io",
         authToken: process.env.SENTRY_AUTH_TOKEN,
