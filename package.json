@@ -49,8 +49,6 @@
     "cdk:bootstrap": "cdk bootstrap"
   },
   "dependencies": {
-    "@aws-lambda-powertools/logger": "^2.36.0",
-    "@aws-lambda-powertools/tracer": "^2.36.0",
     "@aws-sdk/client-dynamodb": "3.1156.0",
     "@aws-sdk/client-s3": "3.1156.0",
     "@aws-sdk/client-sesv2": "3.1156.0",
@@ -63,7 +61,6 @@
     "@mantine/hooks": "^9.7.4",
     "@mantine/notifications": "^9.7.4",
     "@mantine/tiptap": "^9.7.4",
-    "@middy/core": "^7.9.2",
     "@rolldown/plugin-babel": "^0.3.0",
     "@sentry/aws-serverless": "^11.10.0",
     "@sentry/react": "^11.10.0",
@@ -78,7 +75,6 @@
     "@tiptap/starter-kit": "^3.32.1",
     "@varlock/aws-secrets-plugin": "^1.2.5",
     "@voidzero-dev/vite-plus-core": "1.4.0",
-    "aws-xray-sdk-core": "^3.12.0",
     "better-auth": "1.7.16",
     "dayjs": "^1.11.23",
     "dynamodb-toolbox": "^2.11.1",

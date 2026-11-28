@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/aws-serverless";
 import { Sentry as SentryConfig } from "@/project.config";
+import { resolveSentryEnvironment } from "@/utils/sentry-environment";
 
-const sentryEnvironment = process.env.CDK_ENVIRONMENT || process.env.NODE_ENV || "development";
+const sentryEnvironment = resolveSentryEnvironment();
 
 // Initialize Sentry at module load time (cold start)
 Sentry.init({

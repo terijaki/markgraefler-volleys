@@ -250,4 +250,4 @@ const lambdaHandler: DynamoDBStreamHandler = async (event: DynamoDBStreamEvent) 
   }
 };
 
-export const handler = Sentry.wrapHandler(lambdaHandler);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });

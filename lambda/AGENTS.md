@@ -7,7 +7,7 @@ This file provides instructions specific to the `lambda/` directory, which conta
 - `lambda/sams/` — SAMS provider consumer processor (`sams-provider-events.ts`) and shared SAMS types
 - `lambda/content/` — Lambdas for content management (ICS calendar, Bun image processing, S3 cleanup, sitemap)
 - `lambda/social/` — Lambdas for social media integrations (Instagram feed sync to `mv-social-*` DynamoDB)
-- `lambda/utils/` — Shared Lambda utilities (e.g., Sentry error reporting)
+- `lambda/utils/` — Shared Lambda utilities (console logger facade, Sentry error reporting)
 
 ## Key files to reference
 
@@ -20,7 +20,7 @@ This file provides instructions specific to the `lambda/` directory, which conta
 - Each Lambda file exports a single handler function.
 - Unit tests live alongside the Lambda file (e.g., `sams-provider-events.test.ts` next to `sams-provider-events.ts`).
 - Use `aws-sdk-client-mock` in tests wherever AWS SDK calls are present.
-- Use the Sentry utility (`lambda/utils/sentry.ts`) for error reporting.
+- Use `createLambdaResources()` (`lambda/utils/resources.ts`) for structured console logging and the Sentry utility (`lambda/utils/sentry.ts`) for error reporting. Worker handlers export `Sentry.wrapHandler(fn, { captureTimeoutWarning: true })`.
 
 ## Testing
 

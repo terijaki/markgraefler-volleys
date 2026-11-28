@@ -16,9 +16,7 @@ updates:
       aws:
         patterns:
           - "@aws-sdk/*"
-          - "@aws-lambda-powertools/*"
           - "@smithy/*"
-          - "aws-xray-sdk-core"
           - "aws-cdk*"
           - "aws-sdk-client-mock"
           - "constructs"
@@ -49,7 +47,6 @@ updates:
           - "@varlock/*"
           - "zod"
           - "superjson"
-          - "@middy/*"
           - "dayjs"
           - "ts-ics"
           - "@behold/*"

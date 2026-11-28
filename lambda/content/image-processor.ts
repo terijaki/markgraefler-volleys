@@ -151,4 +151,4 @@ const lambdaHandler = async (event: ProcessImagePayload): Promise<ProcessingJobR
   }
 };
 
-export const handler = Sentry.wrapHandler(lambdaHandler);
+export const handler = Sentry.wrapHandler(lambdaHandler, { captureTimeoutWarning: true });
