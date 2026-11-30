@@ -74,7 +74,7 @@
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "@varlock/aws-secrets-plugin": "^1.2.5",
-    "@voidzero-dev/vite-plus-core": "1.4.0",
+    "@voidzero-dev/vite-plus-core": "8.3.8001",
     "better-auth": "1.7.28",
     "dayjs": "^1.11.23",
     "dynamodb-toolbox": "^2.11.2",
@@ -113,11 +113,11 @@
     "postcss-simple-vars": "^7.0.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
-    "vite-plus": "1.4.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
   },
   "engines": {
     "node": ">=26"
