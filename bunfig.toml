@@ -5,6 +5,6 @@ depth = 3
 [install]
 linker = "hoisted"
 auto = "disable"
-# Only install package versions published at least 2 days ago
-minimumReleaseAge = 172800
+# Only install package versions published at least 3 days ago
+minimumReleaseAge = 259200
 minimumReleaseAgeExcludes = ["bun-types", "sams-provider-events"]
