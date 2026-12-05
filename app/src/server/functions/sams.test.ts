@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { LiveMatchSchema } from "@/lambda/sams/types";
+import { resolveSamsLiveMatchStartTimeMs } from "@webapp/utils/samsLiveMatchStartTime";
 import { resolveClubLogoUrl } from "@/utils/sams-club-logo";
 import {
   buildLiveMatchesFromRaw,
@@ -95,6 +97,7 @@ const makeRaw = (
       matches: {
         id: string;
         date?: string | number;
+        time?: string;
         team1: string;
         team2: string;
         teamDescription1?: string;
@@ -245,6 +248,61 @@ describe("buildLiveMatchesFromRaw", () => {
       }),
     );
     expect(result).toHaveLength(1);
+  });
+
+  it("sets startTimeMs from match date and kickoff time", () => {
+    const result = buildLiveMatchesFromRaw(
+      makeRaw({
+        matchDays: [
+          {
+            matches: [{ id: "m1", date: todayIso, time: "19:30", team1: "t1", team2: "t2" }],
+          },
+        ],
+        matchStates: { m1: { started: true, finished: false, matchSets: [] } },
+      }),
+    );
+    expect(result[0]?.startTimeMs).toBe(
+      resolveSamsLiveMatchStartTimeMs({ matchDate: todayIso, matchTime: "19:30" }),
+    );
+  });
+
+  it("omits startTimeMs when kickoff time is missing or invalid", () => {
+    const withoutTime = buildLiveMatchesFromRaw(
+      makeRaw({
+        matchDays: [{ matches: [{ id: "m1", date: todayIso, team1: "t1", team2: "t2" }] }],
+        matchStates: { m1: { started: true, finished: false, matchSets: [] } },
+      }),
+    );
+    expect(withoutTime[0]?.startTimeMs).toBeUndefined();
+
+    const invalidTime = buildLiveMatchesFromRaw(
+      makeRaw({
+        matchDays: [
+          {
+            matches: [{ id: "m2", date: todayIso, time: "invalid", team1: "t1", team2: "t2" }],
+          },
+        ],
+        matchStates: { m2: { started: true, finished: false, matchSets: [] } },
+      }),
+    );
+    expect(invalidTime[0]?.startTimeMs).toBeUndefined();
+  });
+
+  it("parses live matches without startTimeMs from cached ticker payloads", () => {
+    const parsed = LiveMatchSchema.safeParse({
+      matchUuid: "m1",
+      team1Uuid: "t1",
+      team2Uuid: "t2",
+      team1Name: "Team 1",
+      team2Name: "Team 2",
+      state: {
+        started: true,
+        finished: false,
+        setPoints: { team1: 0, team2: 0 },
+        matchSets: [],
+      },
+    });
+    expect(parsed.success).toBe(true);
   });
 });
 

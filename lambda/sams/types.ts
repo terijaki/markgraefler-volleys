@@ -262,7 +262,7 @@ export const LiveMatchSchema = z.object({
   team2Uuid: z.string(),
   team1Name: z.string(),
   team2Name: z.string(),
-  startTimeMs: z.number(),
+  startTimeMs: z.number().optional(),
   state: TickerMatchStateSchema,
 });
 

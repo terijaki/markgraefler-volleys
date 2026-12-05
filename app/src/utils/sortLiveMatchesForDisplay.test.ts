@@ -8,14 +8,14 @@ import {
 const makeMatch = (args: {
   matchUuid: string;
   finished: boolean;
-  startTimeMs: number;
+  startTimeMs?: number;
 }): LiveMatch => ({
   matchUuid: args.matchUuid,
   team1Uuid: "t1",
   team2Uuid: "t2",
   team1Name: "Team 1",
   team2Name: "Team 2",
-  startTimeMs: args.startTimeMs,
+  ...(args.startTimeMs !== undefined ? { startTimeMs: args.startTimeMs } : {}),
   state: {
     started: true,
     finished: args.finished,
@@ -42,6 +42,13 @@ describe("compareLiveMatchesForDisplay", () => {
     const matchA = makeMatch({ matchUuid: "a-match", finished: true, startTimeMs: 1000 });
     const matchB = makeMatch({ matchUuid: "b-match", finished: true, startTimeMs: 1000 });
     expect(compareLiveMatchesForDisplay(matchA, matchB)).toBeLessThan(0);
+  });
+
+  it("sorts matches without start time after those with start time within the same group", () => {
+    const withStart = makeMatch({ matchUuid: "z", finished: false, startTimeMs: 9000 });
+    const withoutStart = makeMatch({ matchUuid: "a", finished: false });
+    expect(compareLiveMatchesForDisplay(withStart, withoutStart)).toBeLessThan(0);
+    expect(compareLiveMatchesForDisplay(withoutStart, withStart)).toBeGreaterThan(0);
   });
 });
 

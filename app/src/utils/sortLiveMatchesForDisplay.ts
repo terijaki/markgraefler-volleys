@@ -1,5 +1,17 @@
 import type { LiveMatch } from "@/lambda/sams/types";
 
+function compareOptionalStartTimeMs(a: number | undefined, b: number | undefined): number {
+  const aPresent = a !== undefined;
+  const bPresent = b !== undefined;
+  if (aPresent !== bPresent) {
+    return aPresent ? -1 : 1;
+  }
+  if (!aPresent || !bPresent || a === b) {
+    return 0;
+  }
+  return a - b;
+}
+
 /** Ongoing (started, not finished) first, then finished; within each group by start time, then match UUID. */
 export function compareLiveMatchesForDisplay(a: LiveMatch, b: LiveMatch): number {
   const aOngoing = !a.state.finished;
@@ -8,8 +20,9 @@ export function compareLiveMatchesForDisplay(a: LiveMatch, b: LiveMatch): number
     return aOngoing ? -1 : 1;
   }
 
-  if (a.startTimeMs !== b.startTimeMs) {
-    return a.startTimeMs - b.startTimeMs;
+  const startTimeOrder = compareOptionalStartTimeMs(a.startTimeMs, b.startTimeMs);
+  if (startTimeOrder !== 0) {
+    return startTimeOrder;
   }
 
   return a.matchUuid.localeCompare(b.matchUuid);

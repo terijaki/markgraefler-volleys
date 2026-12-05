@@ -12,7 +12,6 @@ const makeMatch = (overrides: Partial<LiveMatch> = {}): LiveMatch => ({
   team2Uuid: THEIR_UUID,
   team1Name: "Markgräfler Volleys",
   team2Name: "Other Team",
-  startTimeMs: 0,
   state: {
     started: true,
     finished: false,
