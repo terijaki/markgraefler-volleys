@@ -763,6 +763,7 @@ export function buildLiveMatchesFromRaw(raw: z.infer<typeof RawTickerResponseSch
       team2Uuid: teams.team2Uuid,
       team1Name: teams.team1Name,
       team2Name: teams.team2Name,
+      startTimeMs: dayjs(teams.matchDate).valueOf(),
       state: {
         started: state.started,
         finished: state.finished,
