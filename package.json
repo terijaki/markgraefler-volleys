@@ -15,7 +15,7 @@
     "start": "node app/.output/server/index.mjs",
     "test": "vp test",
     "test:e2e": "playwright test",
-    "lint": "vp lint",
+    "lint": "vp lint && bun ./scripts/check-bun-version.ts",
     "check": "vp check --fix",
     "verify": "vp check --fix && vp test --reporter=minimal",
     "db:seed": "bun ./scripts/db-seed.ts",
