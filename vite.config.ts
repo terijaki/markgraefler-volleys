@@ -15,7 +15,7 @@ const PUBLIC_PAGE_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-r
 
 export default defineConfig({
   staged: {
-    "*": "vp check --fix",
+    "*": "vp check --fix && bun ./scripts/check-bun-version.ts",
   },
   fmt: {
     ignorePatterns: ["app/src/routeTree.gen.ts", "env.d.ts", "app/lambda/aws-lambda-streaming.ts"],
