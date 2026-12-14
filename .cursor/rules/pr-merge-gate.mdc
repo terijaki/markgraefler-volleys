@@ -1,0 +1,43 @@
+---
+description: PR merge gate — Bugbot, independent review, risk tiers, critical-path paths
+alwaysApply: true
+---
+
+# PR merge gate
+
+Follow the full rule in [`AGENTS.md`](../../AGENTS.md) ("PR merge gate"). Concise order:
+
+1. Implement; CI green.
+2. Comment `bugbot run` once when truly ready (Bugbot only when mentioned; never on an already-reviewed commit; rerun only after a substantial fix).
+3. Fix all Bugbot and CI findings in one batch.
+4. Fresh Auto-model agent (did not write the code) reviews the final commit and posts a short PR report (no personal names; no who wrote/reviewed): what it does; safety fact (proven/unproven); blast radius; damage if wrong / who notices; complexity; door type (two-way vs one-way); testing needed; Bugbot handling; verdict + risk tier. Changes needed → one-batch fix and rerun review on the new final commit.
+5. Merge or hand over by tier.
+
+Risk tiers: **Low** (two-way, small blast) — Engineering may merge after green CI, approving review, and needed testing. **High** (one-way, large blast, or high complexity) — owner merges. **Critical path** (auth/sign-in, payments/billing, permissions/roles, personal data, secrets) — agent never merges; owner merges; apply `critical-path`. Higher tier wins on disagreement.
+
+Critical-path globs (identical to `AGENTS.md` and `.github/workflows/critical-path-label.yml`):
+
+- `app/src/auth/**`
+- `app/src/routes/api/auth/**`
+- `app/src/routes/admin/**`
+- `app/src/components/admin/**`
+- `app/src/lib/auth-*`
+- `app/src/lib/root-session*`
+- `app/src/middleware.ts`
+- `app/src/server/functions/session*`
+- `app/src/server/functions/members*`
+- `app/src/server/functions/member-alias*`
+- `app/src/server/queries*`
+- `lib/db/entities/content/member.ts`
+- `lib/db/repositories/members*`
+- `lib/db/repositories/member-email-keys.ts`
+- `lib/db/schemas.ts`
+- `lambda/mail/**`
+- `lib/mail-*.ts`
+- `.env.schema`
+- `env.d.ts`
+- `lib/webapp-stack*`
+- `lib/content-db-stack*`
+- `.github/workflows/cdk-deploy.yml`
+- `.github/workflows/cdk-destroy.yml`
+- `.github/workflows/critical-path-label.yml`
