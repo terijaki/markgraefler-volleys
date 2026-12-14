@@ -39,3 +39,4 @@ Critical-path globs (identical to `AGENTS.md` and `.github/workflows/critical-pa
 - `lib/content-db-stack*`
 - `.github/workflows/cdk-deploy.yml`
 - `.github/workflows/cdk-destroy.yml`
+- `.github/workflows/critical-path-label.yml`

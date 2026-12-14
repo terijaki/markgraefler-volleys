@@ -43,6 +43,7 @@ jobs:
               "lib/content-db-stack*",
               ".github/workflows/cdk-deploy.yml",
               ".github/workflows/cdk-destroy.yml",
+              ".github/workflows/critical-path-label.yml",
             ];
 
             const LABEL_NAME = "critical-path";

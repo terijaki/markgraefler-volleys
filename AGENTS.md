@@ -89,6 +89,7 @@ Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate
 - `lib/content-db-stack*` — DynamoDB for members and auth storage indexes
 - `.github/workflows/cdk-deploy.yml` — deploy workflow (OIDC, Varlock secrets)
 - `.github/workflows/cdk-destroy.yml` — destroy workflow (OIDC, Varlock secrets)
+- `.github/workflows/critical-path-label.yml` — critical-path labelling workflow (self-covering so changes to it are labelled)
 
 ## Agent skills
 
