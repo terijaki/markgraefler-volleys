@@ -77,6 +77,7 @@ Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate
 - `app/src/server/functions/session*` — session server functions
 - `app/src/server/functions/members*` — member CRUD (private email, phone, auth roles)
 - `app/src/server/functions/member-alias*` — proxy-email alias handling
+- `app/src/server/queries*` — member lookups by private/proxy email (OTP routing, admin lookup)
 - `lib/db/entities/content/member.ts` — member entity including PII and `authRole`
 - `lib/db/repositories/members*` — member repository / email index keys usage
 - `lib/db/repositories/member-email-keys.ts` — private/proxy email GSI keys

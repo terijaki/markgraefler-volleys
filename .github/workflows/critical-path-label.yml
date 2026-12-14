@@ -31,6 +31,7 @@ jobs:
               "app/src/server/functions/session*",
               "app/src/server/functions/members*",
               "app/src/server/functions/member-alias*",
+              "app/src/server/queries*",
               "lib/db/entities/content/member.ts",
               "lib/db/repositories/members*",
               "lib/db/repositories/member-email-keys.ts",
