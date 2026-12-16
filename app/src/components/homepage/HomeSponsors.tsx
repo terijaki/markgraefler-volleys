@@ -56,6 +56,8 @@ function Sponsors({ sponsors, showFallback }: { sponsors: Sponsor[]; showFallbac
       </Stack>
     );
 
+  const isSingleSponsor = sponsors.length === 1;
+
   return (
     <Stack align="stretch">
       <Text ta="center">
@@ -69,9 +71,9 @@ function Sponsors({ sponsors, showFallback }: { sponsors: Sponsor[]; showFallbac
           ))}
         </Marquee>
       ) : (
-        <Group gap="xl" w="100%" justify="space-between" align="center">
+        <Group gap="xl" w="100%" justify="center" align="center" wrap="wrap">
           {sponsors.map((sponsor) => (
-            <SponsorCard sponsor={sponsor} key={sponsor.id} />
+            <SponsorCard sponsor={sponsor} key={sponsor.id} wide={isSingleSponsor} />
           ))}
         </Group>
       )}
@@ -79,15 +81,16 @@ function Sponsors({ sponsors, showFallback }: { sponsors: Sponsor[]; showFallbac
   );
 }
 
-function SponsorCard({ sponsor }: { sponsor: Sponsor }) {
+function SponsorCard({ sponsor, wide = false }: { sponsor: Sponsor; wide?: boolean }) {
   const { name, description, logoS3Key, websiteUrl } = sponsor;
   const { data: logoUrl, isLoading } = useFileUrl(logoS3Key);
+  const cardWidth = wide ? 360 : 220;
 
   if (!name) return null;
 
   if (isLoading) {
     return (
-      <Stack w={220} maw={"50vw"} gap={6} align="center">
+      <Stack w={cardWidth} maw="100%" miw={0} gap={6} align="center">
         <Flex w="100%" mih={104} px="md" py="sm" align="center" justify="center">
           <Loader color="mvPurple.6" />
         </Flex>
@@ -112,7 +115,7 @@ function SponsorCard({ sponsor }: { sponsor: Sponsor }) {
   );
 
   const content = (
-    <Card className="mv-pressable">
+    <Card className="mv-pressable" w={cardWidth} maw="100%" miw={0}>
       {visual}
       {description ? (
         <Text
@@ -121,7 +124,7 @@ function SponsorCard({ sponsor }: { sponsor: Sponsor }) {
           ta="center"
           style={{ textWrap: "balance", minHeight: "3.3em" }}
           lineClamp={2}
-          w={220}
+          w="100%"
           fw={500}
         >
           {description}
@@ -139,6 +142,9 @@ function SponsorCard({ sponsor }: { sponsor: Sponsor }) {
         c="inherit"
         underline="never"
         display="block"
+        w={cardWidth}
+        maw="100%"
+        miw={0}
         className="mv-focus"
       >
         {content}
