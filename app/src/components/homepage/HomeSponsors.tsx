@@ -90,7 +90,7 @@ function SponsorCard({ sponsor, wide = false }: { sponsor: Sponsor; wide?: boole
 
   if (isLoading) {
     return (
-      <Stack w={cardWidth} maw="100%" gap={6} align="center">
+      <Stack w={cardWidth} maw="100%" miw={0} gap={6} align="center">
         <Flex w="100%" mih={104} px="md" py="sm" align="center" justify="center">
           <Loader color="mvPurple.6" />
         </Flex>
@@ -115,7 +115,7 @@ function SponsorCard({ sponsor, wide = false }: { sponsor: Sponsor; wide?: boole
   );
 
   const content = (
-    <Card className="mv-pressable" w={cardWidth} maw="100%">
+    <Card className="mv-pressable" w={cardWidth} maw="100%" miw={0}>
       {visual}
       {description ? (
         <Text
@@ -142,6 +142,9 @@ function SponsorCard({ sponsor, wide = false }: { sponsor: Sponsor; wide?: boole
         c="inherit"
         underline="never"
         display="block"
+        w={cardWidth}
+        maw="100%"
+        miw={0}
         className="mv-focus"
       >
         {content}
