@@ -42,8 +42,14 @@ describe("git-managed content", () => {
 
   it("builds public member avatar paths from content assets", () => {
     const member = getPublicMember("marko.bogicevic");
-    expect(member?.avatarSrc).toBe("/content-images/members/marko.bogicevic-800w.jpg");
+    expect(member?.avatarSrc).toBe("/content-images/members/marko.bogicevic-800w.webp");
     expect(getPublicMember("sophia.erschig")?.avatarSrc).toBeUndefined();
+  });
+
+  it("builds public sponsor logo paths as WebP variants", () => {
+    const active = getPublicSponsors(new Date("2099-01-01T00:00:00.000Z"));
+    const sponsor = active.items.find((s) => s.slug === "spielzeit-ninja");
+    expect(sponsor?.logoSrc).toBe("/content-images/sponsors/spielzeit-ninja-800w.webp");
   });
 
   it("lists trainer slugs for mail group aliases", () => {
