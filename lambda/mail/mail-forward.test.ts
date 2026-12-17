@@ -3,7 +3,7 @@
  *
  * Tests focus on externally observable behavior:
  *   - Unknown alias → silent drop
- *   - Known alias → forward to privateEmail
+ *   - Known alias → forward to privateEmail (from SSM)
  *   - Multiple To addresses → all resolved and forwarded when no envelope recipient is known
  *   - SES stores one copy per recipient → forward only that copy's Received for= address
  *   - Group aliases: expansion, zero-member drop, info@ union
@@ -13,20 +13,29 @@
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
-import { Sentry } from "../utils/sentry";
 
 // ── Environment setup (must happen before module import) ─────────────────────
-process.env.CONTENT_TABLE_NAME = "test-content-table";
+process.env.MEMBER_EMAILS_SSM_PREFIX = "/mv/test/member-emails/";
 process.env.FORWARD_FROM_EMAIL = "postmaster@markgraefler-volleys.de";
 process.env.RECIPIENT_DOMAIN = "markgraefler-volleys.de";
 process.env.BRANCH_NAME = "";
 
+vi.mock("../utils/sentry", () => ({
+  Sentry: {
+    addBreadcrumb: vi.fn(),
+    captureException: vi.fn(),
+    setMeasurement: vi.fn(),
+    wrapHandler: (fn: unknown) => fn,
+  },
+}));
+
+import { Sentry } from "../utils/sentry";
+import { resetMemberEmailCache } from "./member-emails-ssm";
+
 // ── AWS SDK mocks ────────────────────────────────────────────────────────────
 const s3Mock = mockClient(S3Client);
 const sesMock = mockClient(SESv2Client);
-const ddbMock = mockClient(DynamoDBDocumentClient);
 
 function getForwardCalls() {
   return sesMock.commandCalls(SendEmailCommand).filter((call) => call.args[0].input.Content?.Raw);
@@ -38,31 +47,87 @@ function getNotificationCalls() {
     .filter((call) => call.args[0].input.Content?.Simple);
 }
 
-// ── Members repository mock ──────────────────────────────────────────────────
-const { mockGetByProxyEmail, mockListTrainers } = vi.hoisted(() => ({
-  mockGetByProxyEmail: vi.fn(),
-  mockListTrainers: vi.fn(),
+// ── Synthetic members + private emails (never real private addresses) ────────
+const {
+  membersBySlug,
+  trainerSlugs,
+  privateEmailsBySlug,
+  resetSyntheticDirectory,
+  seedMember,
+  seedMembersFromProxyLookup,
+} = vi.hoisted(() => {
+  const membersBySlug = new Map<
+    string,
+    { slug: string; name: string; isTrainer: boolean; roleTitle?: string }
+  >();
+  const trainerSlugs: string[] = [];
+  const privateEmailsBySlug = new Map<string, string>();
+
+  function resetSyntheticDirectory() {
+    membersBySlug.clear();
+    trainerSlugs.length = 0;
+    privateEmailsBySlug.clear();
+  }
+
+  function seedMember(input: {
+    slug: string;
+    name?: string;
+    isTrainer?: boolean;
+    privateEmail?: string | null;
+  }) {
+    membersBySlug.set(input.slug, {
+      slug: input.slug,
+      name: input.name ?? input.slug,
+      isTrainer: Boolean(input.isTrainer),
+    });
+    if (input.isTrainer && !trainerSlugs.includes(input.slug)) {
+      trainerSlugs.push(input.slug);
+    }
+    if (input.privateEmail) {
+      privateEmailsBySlug.set(input.slug, input.privateEmail);
+    } else if (input.privateEmail === null) {
+      privateEmailsBySlug.delete(input.slug);
+    }
+  }
+
+  function seedMembersFromProxyLookup(
+    member: {
+      id?: string;
+      proxyEmail: string;
+      privateEmail?: string;
+    } | null,
+  ) {
+    if (!member) return;
+    const local = member.proxyEmail.split("@")[0] ?? "";
+    const slug = local.split("+")[0] ?? local;
+    seedMember({
+      slug,
+      privateEmail: member.privateEmail,
+    });
+  }
+
+  return {
+    membersBySlug,
+    trainerSlugs,
+    privateEmailsBySlug,
+    resetSyntheticDirectory,
+    seedMember,
+    seedMembersFromProxyLookup,
+  };
+});
+
+vi.mock("@/app/src/content/members", () => ({
+  getMember: (slug: string) => membersBySlug.get(slug) ?? null,
+  listTrainerSlugs: () => [...trainerSlugs],
 }));
 
-vi.mock("@/lib/db/repositories", () => ({
-  createMembersRepository: vi.fn(() => ({
-    getByProxyEmail: mockGetByProxyEmail,
-    listTrainers: mockListTrainers,
-  })),
-}));
-
-// ── Sentry mock (no-op in tests) ─────────────────────────────────────────────
-vi.mock("../utils/sentry", () => ({
-  Sentry: {
-    init: vi.fn(),
-    addBreadcrumb: vi.fn(),
-    captureException: vi.fn(),
-    captureMessage: vi.fn(),
-    wrapHandler: vi.fn((fn) => fn),
-  },
-}));
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
+vi.mock("./member-emails-ssm", async () => {
+  const actual = await vi.importActual<typeof import("./member-emails-ssm")>("./member-emails-ssm");
+  return {
+    ...actual,
+    getCachedMemberEmailsBySlug: vi.fn(async () => new Map(privateEmailsBySlug)),
+  };
+});
 
 const makeMime = (to: string, from = "sender@example.com") =>
   [`From: ${from}`, `To: ${to}`, "Subject: Test", "MIME-Version: 1.0", "", "Hello world"].join(
@@ -103,11 +168,13 @@ describe("mail-forward Lambda", () => {
     process.env.FORWARD_FROM_EMAIL = "postmaster@markgraefler-volleys.de";
     process.env.RECIPIENT_DOMAIN = "markgraefler-volleys.de";
     process.env.BRANCH_NAME = "";
+    process.env.MEMBER_EMAILS_SSM_PREFIX = "/mv/test/member-emails/";
     vi.resetModules();
+    resetMemberEmailCache();
+    resetSyntheticDirectory();
 
     s3Mock.reset();
     sesMock.reset();
-    ddbMock.reset();
 
     // Default: S3 returns a test MIME email addressed to an individual alias
     s3Mock.on(GetObjectCommand).resolves({
@@ -121,18 +188,14 @@ describe("mail-forward Lambda", () => {
     // Default: SES send succeeds
     sesMock.on(SendEmailCommand).resolves({ MessageId: "test-message-id" });
 
-    // Default: individual alias lookup returns nothing (unknown alias)
-    mockGetByProxyEmail.mockResolvedValue(null);
-    mockListTrainers.mockResolvedValue({ items: [] });
-
     const mod = await import("./mail-forward");
     handler = mod.handler as MailForwardHandler;
     vi.mocked(Sentry.captureException).mockClear();
   });
 
   describe("unknown alias", () => {
-    test("silently drops when proxyEmail not found in DDB", async () => {
-      mockGetByProxyEmail.mockResolvedValue(null);
+    test("silently drops when proxyEmail slug is not in content", async () => {
+      resetSyntheticDirectory();
 
       const result = await handler(
         makeEvent("emails/test-unknown.eml"),
@@ -144,7 +207,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("silently drops when member exists but has no privateEmail", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: undefined,
@@ -162,7 +225,7 @@ describe("mail-forward Lambda", () => {
 
   describe("individual alias forwarding", () => {
     test("forwards email to privateEmail when alias matches", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -178,7 +241,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("rewrites From header to forward-from address in MIME", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -193,7 +256,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("removes DKIM-Signature headers before forwarding", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -226,7 +289,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("removes original Return-Path before forwarding", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -257,10 +320,17 @@ describe("mail-forward Lambda", () => {
       expect(rawMime).toMatch(/^From: postmaster@markgraefler-volleys\.de$/im);
     });
 
-    test("in dev, looks up DDB with the full plus-address (suffix included)", async () => {
-      // In dev the admin stores max.mueller+feat-x@markgraefler-volleys.de in DDB.
-      // The inbound email also carries that full address in To:.
-      // The Lambda must query DDB with the un-stripped address.
+    test("in dev, strips branch plus-suffix before content and SSM lookup", async () => {
+      // Inbound To: uses max.mustermann+feat-x@…; content + SSM keys use the
+      // bare slug max.mustermann. BRANCH_NAME must be set so the suffix strips.
+      vi.resetModules();
+      process.env.BRANCH_NAME = "feat-x";
+      process.env.FORWARD_FROM_EMAIL = "postmaster@markgraefler-volleys.de";
+      process.env.RECIPIENT_DOMAIN = "markgraefler-volleys.de";
+      process.env.MEMBER_EMAILS_SSM_PREFIX = "/mv/test/member-emails/";
+
+      s3Mock.reset();
+      sesMock.reset();
       s3Mock.on(GetObjectCommand).resolves({
         Body: {
           transformToString: vi
@@ -268,14 +338,16 @@ describe("mail-forward Lambda", () => {
             .mockResolvedValue(makeMime("max.mustermann+feat-x@markgraefler-volleys.de")),
         } as never,
       });
-      // DDB entry stores the full suffixed alias as written by the admin in dev
-      mockGetByProxyEmail.mockResolvedValue({
+      sesMock.on(SendEmailCommand).resolves({ MessageId: "test-message-id" });
+
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann+feat-x@markgraefler-volleys.de",
         privateEmail: "max@example.com",
       });
 
-      const result = await handler(
+      const { handler: branchHandler } = await import("./mail-forward");
+      const result = await (branchHandler as MailForwardHandler)(
         makeEvent("emails/test-dev-branch.eml"),
         mockLambdaContext as never,
       );
@@ -286,7 +358,7 @@ describe("mail-forward Lambda", () => {
       expect(result).toMatchObject({ statusCode: 200, body: "forwarded: 1" });
     });
 
-    test("in dev, matches new.markgraefler-volleys.de and keeps the branch suffix for member lookup", async () => {
+    test("in dev, matches new.markgraefler-volleys.de and strips the branch suffix for member lookup", async () => {
       vi.resetModules();
       process.env.FORWARD_FROM_EMAIL = "postmaster@new.markgraefler-volleys.de";
       process.env.RECIPIENT_DOMAIN = "new.markgraefler-volleys.de";
@@ -302,7 +374,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
       sesMock.on(SendEmailCommand).resolves({ MessageId: "test-message-id" });
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann+feat-x@new.markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -324,7 +396,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("adds Reply-To with original sender in forwarded MIME", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -349,7 +421,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("quotes Reply-To display name when sender name contains comma", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -376,7 +448,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("replaces existing Reply-To header with sanitized original sender", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -408,7 +480,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("strips Cc and Bcc headers before forwarding", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -441,7 +513,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("trims whitespace from destination email address", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: " max@example.com ",
@@ -455,7 +527,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("strips internal whitespace from destination email address", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max @example.com",
@@ -469,7 +541,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("strips folded To header continuations after rewrite", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -501,7 +573,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("skips member with invalid privateEmail and forwards to valid ones", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "not-an-email",
@@ -517,7 +589,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("reports SES header context to Sentry on forward failure", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -554,7 +626,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("includes original sender name in From display name", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -582,7 +654,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("preserves RFC 2047 encoded sender name in forwarded headers", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -612,7 +684,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("sanitizes angle address in preserved RFC 2047 Reply-To", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -639,7 +711,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("RFC 2047-encodes question marks in display names", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -664,7 +736,7 @@ describe("mail-forward Lambda", () => {
 
     test("splits long non-ASCII display names into multiple RFC 2047 encoded-words", async () => {
       const longName = "Müller ".repeat(12).trim();
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -696,7 +768,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("RFC 2047-encodes non-ASCII sender names when rebuilding Reply-To", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -723,7 +795,7 @@ describe("mail-forward Lambda", () => {
     });
 
     test("sanitizes FromEmailAddress in SES API call", async () => {
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -748,17 +820,16 @@ describe("mail-forward Lambda", () => {
             ),
         } as never,
       });
-      mockGetByProxyEmail
-        .mockResolvedValueOnce({
-          id: "m1",
-          proxyEmail: "max.mustermann@markgraefler-volleys.de",
-          privateEmail: "max@example.com",
-        })
-        .mockResolvedValueOnce({
-          id: "m2",
-          proxyEmail: "erika.mustermann@markgraefler-volleys.de",
-          privateEmail: "erika@example.com",
-        });
+      seedMembersFromProxyLookup({
+        id: "m1",
+        proxyEmail: "max.mustermann@markgraefler-volleys.de",
+        privateEmail: "max@example.com",
+      });
+      seedMembersFromProxyLookup({
+        id: "m2",
+        proxyEmail: "erika.mustermann@markgraefler-volleys.de",
+        privateEmail: "erika@example.com",
+      });
 
       const result = await handler(makeEvent("emails/multi-to.eml"), mockLambdaContext as never);
 
@@ -782,7 +853,7 @@ describe("mail-forward Lambda", () => {
             ),
         } as never,
       });
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -816,7 +887,7 @@ describe("mail-forward Lambda", () => {
             ),
         } as never,
       });
-      mockGetByProxyEmail.mockResolvedValueOnce({
+      seedMembersFromProxyLookup({
         id: "m2",
         proxyEmail: "erika.mustermann@markgraefler-volleys.de",
         privateEmail: "erika@example.com",
@@ -849,13 +920,16 @@ describe("mail-forward Lambda", () => {
           privateEmail: "erika@example.com",
         },
       ];
-      mockGetByProxyEmail.mockImplementation((proxyEmail: string) => {
-        const member = aliases.find((alias) => alias.proxyEmail === proxyEmail);
-        return Promise.resolve(member ?? null);
-      });
-      mockListTrainers.mockResolvedValue({
-        items: [{ id: "t1", privateEmail: "trainer@example.com" }],
-      });
+      for (const alias of aliases) {
+        seedMembersFromProxyLookup(alias);
+      }
+      for (const item of [{ id: "t1", privateEmail: "trainer@example.com" }] as Array<{
+        id: string;
+        isTrainer?: boolean;
+        privateEmail?: string;
+      }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const destinations: string[] = [];
       for (const alias of aliases) {
@@ -917,20 +991,13 @@ describe("mail-forward Lambda", () => {
             ),
         } as never,
       });
-      mockGetByProxyEmail.mockImplementation((proxyEmail: string) => {
-        const members: Record<string, { id: string; proxyEmail: string; privateEmail: string }> = {
-          "max.mustermann@markgraefler-volleys.de": {
-            id: "m1",
-            proxyEmail: "max.mustermann@markgraefler-volleys.de",
-            privateEmail: "max@example.com",
-          },
-          "erika.mustermann@markgraefler-volleys.de": {
-            id: "m2",
-            proxyEmail: "erika.mustermann@markgraefler-volleys.de",
-            privateEmail: "erika@example.com",
-          },
-        };
-        return Promise.resolve(members[proxyEmail] ?? null);
+      seedMembersFromProxyLookup({
+        proxyEmail: "max.mustermann@markgraefler-volleys.de",
+        privateEmail: "max@example.com",
+      });
+      seedMembersFromProxyLookup({
+        proxyEmail: "erika.mustermann@markgraefler-volleys.de",
+        privateEmail: "erika@example.com",
       });
 
       const result = await handler(
@@ -975,7 +1042,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
       const byteLengthSpy = vi.spyOn(Buffer, "byteLength").mockReturnValue(11 * 1024 * 1024);
-      mockGetByProxyEmail.mockResolvedValue({
+      seedMembersFromProxyLookup({
         id: "m1",
         proxyEmail: "max.mustermann@markgraefler-volleys.de",
         privateEmail: "max@example.com",
@@ -1072,9 +1139,13 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
       // byType returns trainers without a privateEmail
-      mockListTrainers.mockResolvedValue({
-        items: [{ id: "t1", isTrainer: true, privateEmail: undefined }],
-      });
+      for (const item of [{ id: "t1", isTrainer: true, privateEmail: undefined }] as Array<{
+        id: string;
+        isTrainer?: boolean;
+        privateEmail?: string;
+      }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const result = await handler(
         makeEvent("emails/trainer-empty.eml"),
@@ -1095,13 +1166,13 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("trainer@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "trainer2@example.com" },
-          { id: "t3", isTrainer: true, privateEmail: undefined }, // excluded
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "trainer2@example.com" },
+        { id: "t3", isTrainer: true, privateEmail: undefined }, // excluded
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const result = await handler(
         makeEvent("emails/trainer-group.eml"),
@@ -1122,12 +1193,12 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("trainer@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "trainer1 @example.com" },
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "trainer1 @example.com" },
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const result = await handler(
         makeEvent("emails/trainer-dedupe-sanitize.eml"),
@@ -1147,12 +1218,12 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("trainer@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "not-an-email" },
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "trainer1@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "not-an-email" },
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const result = await handler(
         makeEvent("emails/trainer-invalid-member.eml"),
@@ -1171,12 +1242,12 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("trainer@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "fail@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "ok@example.com" },
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "fail@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "ok@example.com" },
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
       sesMock
         .on(SendEmailCommand)
         .rejectsOnce(new Error("Domain contains control or whitespace"))
@@ -1198,12 +1269,12 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("trainer@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "fail1@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "fail2@example.com" },
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "fail1@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "fail2@example.com" },
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
       sesMock.on(SendEmailCommand).rejects(new Error("Domain contains control or whitespace"));
 
       await expect(
@@ -1219,13 +1290,13 @@ describe("mail-forward Lambda", () => {
           transformToString: vi.fn().mockResolvedValue(makeMime("info@markgraefler-volleys.de")),
         } as never,
       });
-      mockListTrainers.mockResolvedValue({
-        items: [
-          { id: "t1", isTrainer: true, privateEmail: "trainer@example.com" },
-          { id: "t2", isTrainer: true, privateEmail: "trainer2@example.com" },
-          { id: "t3", isTrainer: true, privateEmail: undefined }, // excluded
-        ],
-      });
+      for (const item of [
+        { id: "t1", isTrainer: true, privateEmail: "trainer@example.com" },
+        { id: "t2", isTrainer: true, privateEmail: "trainer2@example.com" },
+        { id: "t3", isTrainer: true, privateEmail: undefined }, // excluded
+      ] as Array<{ id: string; isTrainer?: boolean; privateEmail?: string }>) {
+        seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
+      }
 
       const result = await handler(makeEvent("emails/info-group.eml"), mockLambdaContext as never);
 

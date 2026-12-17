@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig, lazyPlugins } from "vite-plus";
+import { contentImagesPlugin } from "./app/vite/contentImagesPlugin.ts";
 import { localAwsResourceEnvPlugin } from "./app/vite/localAwsResourceEnv.ts";
 
 const isProd = process.env.CDK_ENVIRONMENT === "prod";
@@ -36,7 +37,12 @@ export default defineConfig({
     const react = reactModule.default;
 
     if (isTest) {
-      return [localAwsResourceEnvPlugin(), tanstackStart({ srcDirectory: "app/src" }), react()];
+      return [
+        localAwsResourceEnvPlugin(),
+        contentImagesPlugin(),
+        tanstackStart({ srcDirectory: "app/src" }),
+        react(),
+      ];
     }
 
     const [{ nitro }, { varlockVitePlugin }, babelModule, { sentryTanstackStart }] =
@@ -50,6 +56,7 @@ export default defineConfig({
     return [
       ...(isDevServer ? [varlockVitePlugin()] : []),
       localAwsResourceEnvPlugin(),
+      contentImagesPlugin(),
       nitro({
         preset: "aws-lambda",
         awsLambda: {
@@ -89,8 +96,6 @@ export default defineConfig({
           "/impressum": { headers: { "cache-control": PUBLIC_PAGE_CACHE_CONTROL } },
           "/datenschutz": { headers: { "cache-control": PUBLIC_PAGE_CACHE_CONTROL } },
           "/member": { headers: { "cache-control": PUBLIC_PAGE_CACHE_CONTROL } },
-          "/admin/**": { headers: { "cache-control": "private, no-store" } },
-          "/api/**": { headers: { "cache-control": "private, no-store" } },
         },
       }),
       tanstackStart({ srcDirectory: "app/src" }),
@@ -133,11 +138,11 @@ export default defineConfig({
     env: {
       // Suppress jsii deprecation warnings from aws-cdk-lib
       JSII_DEPRECATED: "quiet",
-      CONTENT_TABLE_NAME: "test-content-table",
       SAMS_TABLE_NAME: "test-sams-table",
       MEDIA_BUCKET_NAME: "test-media-bucket",
       MEDIA_CLOUDFRONT_URL: "https://media.test.markgraefler-volleys.de",
       APP_BASE_URL: "https://test.markgraefler-volleys.de",
+      MEMBER_EMAILS_SSM_PREFIX: "/mv/test/member-emails/",
     },
   },
   run: {
@@ -148,20 +153,8 @@ export default defineConfig({
         dependsOn: ["lint", "test"],
         cache: false,
       },
-      // Database seeding script
-      seed: {
-        command: "bun run db:seed",
-        dependsOn: ["lint", "test"],
-        cache: false,
-      },
       "seed-sams": {
         command: "bun run db:seed:sams",
-        cache: false,
-      },
-      // Deploy + seed in one command for new branches
-      "deploy-seeded": {
-        command: "vpr seed",
-        dependsOn: ["deploy"],
         cache: false,
       },
     },

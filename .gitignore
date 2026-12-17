@@ -33,6 +33,9 @@ cdk.context.json
 # vite
 apps/**/dist
 
+# generated content image variants (sources live in app/content-assets/)
+app/public/content-images/
+
 # playwright
 playwright-report/
 test-results/

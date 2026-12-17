@@ -1,11 +1,11 @@
 import { Checkbox, Divider, Flex, Grid, Group, SegmentedControl, Stack, Text } from "@mantine/core";
 import { Fragment, useState } from "react";
-import type { Team } from "@/lib/db/types";
+import type { PublicTeam } from "@webapp/server/functions/teams";
 import { TeamContext } from "../context/HomeTeamContext";
 import TeamCard from "../TeamCard";
 
-export default function HomeTeamGrid({ teams }: { teams: Team[] }) {
-  const [gender, setGender] = useState<Team["gender"] | "">("");
+export default function HomeTeamGrid({ teams }: { teams: PublicTeam[] }) {
+  const [gender, setGender] = useState<PublicTeam["gender"] | "">("");
   const [leagueParticipation, setLeagueParticipation] = useState(false);
   const disableAccordion = teams.length < 4;
 

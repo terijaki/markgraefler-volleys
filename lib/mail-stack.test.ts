@@ -44,6 +44,35 @@ function findSesForwardStatement(template: Template): Record<string, unknown> | 
   });
 }
 
+function findSsmStatement(template: Template): Record<string, unknown> | undefined {
+  const statements = getPolicyStatements(template);
+
+  return statements.find((statement) => {
+    const action = statement.Action;
+    const actions = Array.isArray(action) ? action : [action];
+    return actions.includes("ssm:GetParametersByPath") || actions.includes("ssm:GetParameter");
+  });
+}
+
+function collectStrings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(collectStrings);
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).flatMap(collectStrings);
+  }
+  return [];
+}
+
+function findKmsDecryptStatement(template: Template): Record<string, unknown> | undefined {
+  const statements = getPolicyStatements(template);
+
+  return statements.find((statement) => {
+    const action = statement.Action;
+    const actions = Array.isArray(action) ? action : [action];
+    return actions.includes("kms:Decrypt");
+  });
+}
+
 describe("MailStack", () => {
   it("grants mail-forward Lambda both SES send permissions", () => {
     const app = createTestApp();
@@ -53,7 +82,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);
@@ -69,6 +97,41 @@ describe("MailStack", () => {
     });
   });
 
+  it("grants SSM read for member private emails and omits DynamoDB content table access", () => {
+    const app = createTestApp();
+    const stack = new MailStack(app, "TestMailStackSsm", {
+      env: testEnv,
+      stackProps: {
+        environment: "dev",
+        branch: "feature-x",
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    const ssmStatement = findSsmStatement(template);
+    expect(ssmStatement).toBeDefined();
+    const ssmArnStrings = collectStrings(ssmStatement?.Resource);
+    expect(ssmArnStrings.some((arn) => arn.endsWith("parameter/mv/dev/member-emails"))).toBe(true);
+    expect(ssmArnStrings.some((arn) => arn.endsWith("parameter/mv/dev/member-emails/*"))).toBe(
+      true,
+    );
+
+    const kmsStatement = findKmsDecryptStatement(template);
+    expect(kmsStatement).toBeDefined();
+    expect(JSON.stringify(kmsStatement?.Resource)).toContain(
+      "arn:aws:kms:eu-central-1:123456789012:key/*",
+    );
+    expect(kmsStatement?.Condition).toEqual({
+      StringEquals: {
+        "kms:ViaService": "ssm.eu-central-1.amazonaws.com",
+      },
+    });
+
+    const serialized = JSON.stringify(template.toJSON());
+    expect(serialized).not.toContain("AWS::DynamoDB::Table");
+    expect(serialized).not.toContain("CONTENT_TABLE_NAME");
+  });
+
   it("targets the dev SES identity in development", () => {
     const app = createTestApp();
     const stack = new MailStack(app, "TestMailStackDevIdentity", {
@@ -77,7 +140,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);
@@ -97,7 +159,6 @@ describe("MailStack", () => {
         environment: "prod",
         branch: "",
       },
-      contentTableName: "mv-content-prod",
     });
 
     const template = Template.fromStack(stack);
@@ -117,7 +178,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);

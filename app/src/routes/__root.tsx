@@ -1,8 +1,6 @@
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
-import "@mantine/dropzone/styles.css";
 import "@mantine/notifications/styles.css";
-import "@mantine/tiptap/styles.css";
 import "../globals.css";
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from "@mantine/core";
 import { DatesProvider } from "@mantine/dates";
@@ -15,8 +13,6 @@ import dayjs from "dayjs";
 import "dayjs/locale/de";
 import { useEffect } from "react";
 import type { RouterContext } from "../router";
-import { resolveRootSession } from "../lib/root-session";
-import type { AdminSessionUser } from "../server/functions/session-utils";
 import { theme } from "../lib/theme";
 
 dayjs.locale("de");
@@ -26,7 +22,6 @@ const DEFAULT_DESCRIPTION =
 const DEFAULT_IMAGE = `${Club.url}/assets/logos/logo-366273-500.png`;
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  beforeLoad: async (): Promise<{ session: AdminSessionUser | null }> => resolveRootSession(),
   head: () => ({
     title: Club.name,
     meta: [

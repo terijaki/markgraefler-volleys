@@ -2,7 +2,6 @@ import * as path from "node:path";
 import * as cdk from "aws-cdk-lib";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import * as actions from "aws-cdk-lib/aws-cloudwatch-actions";
-import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -23,7 +22,6 @@ interface MailStackProps extends cdk.StackProps {
     environment: string;
     branch: string;
   };
-  contentTableName: string;
   alertEmail?: string;
 }
 
@@ -38,6 +36,9 @@ interface MailStackProps extends cdk.StackProps {
  *   - Lambda for proxy lookup + MIME retrieval + SES forwarding
  *   - Dead-letter queue (DLQ) for failed forwarding attempts
  *   - CloudWatch alarm on DLQ depth
+ *
+ * Member alias → private email resolution uses git-managed content slugs plus
+ * SSM parameters under `/mv/${environment}/member-emails/<slug>` (no DynamoDB).
  */
 export class MailStack extends cdk.Stack {
   public readonly mailForwardLambda: lambda.IFunction;
@@ -52,6 +53,7 @@ export class MailStack extends cdk.Stack {
 
     const mailConfig = getMailEnvironmentConfig(environment);
     const inboundBucketName = computeMailInboundBucketName(environment);
+    const memberEmailsSsmPrefix = `/mv/${environment}/member-emails/`;
 
     // Dead-letter queue — catches emails that could not be forwarded
     const dlq = new sqs.Queue(this, "MailForwardDlq", {
@@ -74,7 +76,7 @@ export class MailStack extends cdk.Stack {
       environment: {
         CDK_ENVIRONMENT: environment,
         BRANCH_NAME: isProd ? "" : branch,
-        CONTENT_TABLE_NAME: props.contentTableName,
+        MEMBER_EMAILS_SSM_PREFIX: memberEmailsSsmPrefix,
         FORWARD_FROM_EMAIL: mailConfig.systemFromEmail,
         RECIPIENT_DOMAIN: mailConfig.recipientDomain,
       } satisfies MailForwardLambdaEnvironment,
@@ -83,19 +85,39 @@ export class MailStack extends cdk.Stack {
     // Grant S3 read access for retrieving raw MIME email objects
     inboundBucket.grantRead(mailForward);
 
-    // Grant DynamoDB read access for proxy email → privateEmail lookups
-    const contentTableArn = cdk.Stack.of(this).formatArn({
-      service: "dynamodb",
-      resource: "table",
-      resourceName: props.contentTableName,
+    // Grant SSM read for private member emails. GetParametersByPath is
+    // authorized against the requested path, not each returned child, so
+    // allow both the path itself and every parameter under it.
+    const memberEmailsPath = `mv/${environment}/member-emails`;
+    const memberEmailsPathArn = cdk.Stack.of(this).formatArn({
+      service: "ssm",
+      resource: "parameter",
+      resourceName: memberEmailsPath,
+      arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
     });
-    dynamodb.Table.fromTableArn(this, "ContentTableRef", contentTableArn).grantReadData(
-      mailForward,
-    );
+    const memberEmailsChildrenArn = cdk.Stack.of(this).formatArn({
+      service: "ssm",
+      resource: "parameter",
+      resourceName: `${memberEmailsPath}/*`,
+      arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
+    });
     mailForward.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ["dynamodb:Query"],
-        resources: [`${contentTableArn}/index/*`],
+        actions: ["ssm:GetParametersByPath", "ssm:GetParameter"],
+        resources: [memberEmailsPathArn, memberEmailsChildrenArn],
+      }),
+    );
+
+    // SecureString parameters decrypt through SSM; scope kms:Decrypt to that hop.
+    mailForward.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["kms:Decrypt"],
+        resources: [`arn:aws:kms:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:key/*`],
+        conditions: {
+          StringEquals: {
+            "kms:ViaService": `ssm.${cdk.Stack.of(this).region}.amazonaws.com`,
+          },
+        },
       }),
     );
 

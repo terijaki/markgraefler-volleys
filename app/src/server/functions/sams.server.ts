@@ -265,8 +265,8 @@ async function loadMatchesFromProjections({
 }
 
 async function resolveCmsLinkedSamsTeamUuids(): Promise<string[]> {
-  const { handleListTeams } = await import("./teams.server");
-  const { items } = await handleListTeams();
+  const { getPublicTeams } = await import("@webapp/content");
+  const { items } = getPublicTeams();
   return items
     .map((team) => team.sbvvTeamId)
     .filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -472,11 +472,11 @@ export async function loadSamsMatchesProjection(
 const TABELLE_GAMES_PER_TEAM = 2.3;
 
 export async function handleLoadTabelleRouteData() {
-  const { handleListTeams } = await import("./teams.server");
+  const { getPublicTeams } = await import("@webapp/content");
 
   const [samsTeamsResult, teamsResult, sportsclubUuids] = await Promise.all([
     getAllSamsTeams(),
-    handleListTeams(),
+    Promise.resolve(getPublicTeams()),
     resolveConfiguredSamsSportsclubUuidsFromStorage(),
   ]);
 

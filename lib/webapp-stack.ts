@@ -1,14 +1,14 @@
 /**
  * CDK Stack for the combined WebApp (TanStack Start / Nitro aws-lambda preset)
  *
- * Replaces: WebsiteStack + CmsStack + ApiStack
- *
  * Architecture:
  * - Lambda Function URL (streaming) ← Nitro server handler (.output/server/index.mjs)
  * - CloudFront distribution
  *   · Default behavior → Lambda Function URL (all requests: SSR + API routes)
  *   · /assets/* behavior → S3 static assets origin (immutable, long TTL)
+ *   · /_build/* behavior → S3 static assets origin
  *   · /docs/* behavior → S3 static assets origin (downloadable documents)
+ *   · /content-images/* behavior → S3 static assets (build-time content variants)
  * - S3 bucket for static assets (.output/public/)
  * - Route53 A record pointing to CloudFront
  */
@@ -26,7 +26,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import type { Construct } from "constructs";
 import { Club } from "@project.config";
-import { CONTENT_TABLE_ENV_VAR, SOCIAL_TABLE_ENV_VAR, computeSamsDataTableName } from "./db/env";
+import { SOCIAL_TABLE_ENV_VAR, computeSamsDataTableName } from "./db/env";
 import { buildWebappDomain, buildWebappUrl } from "@utils/webapp-url";
 import { computeResourceBranchSuffix } from "@utils/cdk-naming";
 
@@ -35,16 +35,13 @@ export interface WebAppStackProps extends cdk.StackProps {
     environment: string;
     branch: string;
   };
-  contentTableName: string;
   socialTableName: string;
   mediaBucketName: string;
-  /** CloudFront URL of the media stack — used for serving uploaded images */
+  /** CloudFront URL of the media stack — used for SAMS club logos */
   mediaCloudFrontUrl?: string;
   hostedZone?: route53.IHostedZone;
   /** CloudFront certificate (must be in us-east-1) */
   cloudFrontCertificate?: acm.ICertificate;
-  /** Optional image processor function name from MediaStack */
-  imageProcessorFunctionName?: string;
 }
 
 export class WebAppStack extends cdk.Stack {
@@ -66,10 +63,6 @@ export class WebAppStack extends cdk.Stack {
     const wwwWebappDomain = `www.${webappDomain}`;
     const distributionDomainNames = isProd ? [webappDomain, wwwWebappDomain] : [webappDomain];
 
-    if (!isCdkDestroy && !process.env.BETTER_AUTH_SECRET) {
-      throw new Error("❌ BETTER_AUTH_SECRET environment variable is required");
-    }
-
     // Build the webapp once upfront so .output/server and .output/public exist
     if (!isCdkDestroy) {
       execFileSync("vp", ["build"], {
@@ -80,11 +73,6 @@ export class WebAppStack extends cdk.Stack {
 
     // Compute ARNs for cross-stack table and bucket grants (no CF cross-stack reference)
     const stack = cdk.Stack.of(this);
-    const contentTableArn = stack.formatArn({
-      service: "dynamodb",
-      resource: "table",
-      resourceName: props.contentTableName,
-    });
     const samsTableName = computeSamsDataTableName(environment, branch);
     const samsTableArn = stack.formatArn({
       service: "dynamodb",
@@ -98,18 +86,13 @@ export class WebAppStack extends cdk.Stack {
     });
 
     const lambdaEnvironment: Record<string, string> = {
-      [CONTENT_TABLE_ENV_VAR]: props.contentTableName,
       [SOCIAL_TABLE_ENV_VAR]: props.socialTableName,
       CDK_ENVIRONMENT: environment,
       APP_BASE_URL: webappUrl,
-      BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || "",
       MEDIA_BUCKET_NAME: props.mediaBucketName,
       SAMS_TABLE_NAME: samsTableName,
       ...(branch ? { BRANCH_NAME: branch } : {}),
       ...(props.mediaCloudFrontUrl ? { MEDIA_CLOUDFRONT_URL: props.mediaCloudFrontUrl } : {}),
-      ...(props.imageProcessorFunctionName
-        ? { IMAGE_PROCESSOR_FUNCTION_NAME: props.imageProcessorFunctionName }
-        : {}),
       NODE_ENV: "production",
     };
 
@@ -144,19 +127,9 @@ export class WebAppStack extends cdk.Stack {
       environment: lambdaEnvironment,
     });
 
-    // Grant Lambda access to content, social, and SAMS tables via computed ARNs (no CF cross-stack exports)
-    dynamodb.Table.fromTableArn(this, "ContentTableRef", contentTableArn).grantReadWriteData(
-      this.webappLambda,
-    );
+    // Grant Lambda access to social and SAMS tables via computed ARNs
     dynamodb.Table.fromTableArn(this, "SocialTableRef", socialTableArn).grantReadData(
       this.webappLambda,
-    );
-    this.webappLambda.addToRolePolicy(
-      new cdk.aws_iam.PolicyStatement({
-        effect: cdk.aws_iam.Effect.ALLOW,
-        actions: ["dynamodb:Query"],
-        resources: [`${contentTableArn}/index/*`],
-      }),
     );
     dynamodb.Table.fromTableArn(this, "SamsDataTableRef", samsTableArn).grantReadWriteData(
       this.webappLambda,
@@ -169,29 +142,9 @@ export class WebAppStack extends cdk.Stack {
       }),
     );
 
-    // Grant S3 access for media uploads and reads
-    s3.Bucket.fromBucketName(this, "MediaBucketRef", props.mediaBucketName).grantReadWrite(
+    // Grant S3 read for SAMS logos in the media bucket
+    s3.Bucket.fromBucketName(this, "MediaBucketRef", props.mediaBucketName).grantRead(
       this.webappLambda,
-    );
-
-    // Grant invoke permissions for SAMS sync Lambdas if provided
-    if (props.imageProcessorFunctionName) {
-      lambda.Function.fromFunctionName(
-        this,
-        "ImageProcessorRef",
-        props.imageProcessorFunctionName,
-      ).grantInvoke(this.webappLambda);
-    }
-
-    // Grant SES access for OTP emails
-    this.webappLambda.addToRolePolicy(
-      new cdk.aws_iam.PolicyStatement({
-        effect: cdk.aws_iam.Effect.ALLOW,
-        actions: ["ses:SendEmail", "ses:SendRawEmail"],
-        resources: [
-          `arn:aws:ses:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:identity/${isProd ? Club.domain : `new.${Club.domain}`}`,
-        ],
-      }),
     );
 
     // Lambda Function URL (NONE auth — CloudFront handles access control).
@@ -202,7 +155,6 @@ export class WebAppStack extends cdk.Stack {
     });
 
     // ── Cache policies ─────────────────────────────────────────────────────
-    // Static assets: vite injects content hashes → can cache indefinitely
     const staticAssetsCachePolicy = new cloudfront.CachePolicy(this, "StaticAssetsCachePolicy", {
       cachePolicyName: `mv-webapp-static-${environment}${branchSuffix}`,
       defaultTtl: cdk.Duration.days(365),
@@ -211,17 +163,6 @@ export class WebAppStack extends cdk.Stack {
       comment: "Long-lived cache for hashed static assets",
     });
 
-    // SSR/API: respects the origin's `Cache-Control` header (set via Nitro `routeRules` in
-    // vite.config.ts) within these TTL bounds. Public, non-personalized pages set a short
-    // `s-maxage` so CloudFront can absorb most traffic without invoking the Lambda —
-    // this is what keeps traffic spikes from throttling the WebApp Lambda. Pages that don't
-    // set an explicit Cache-Control (e.g. /admin/**, /api/**) fall back to `defaultTtl: 0`,
-    // i.e. never cached.
-    //
-    // Query strings are intentionally excluded from the cache key: public HTML pages do not
-    // vary by query string, and `/api/**` is `no-store` so it is never cached anyway.
-    // Including all query strings previously let tracking params (`utm_*`, `fbclid`, …)
-    // bust the edge cache and invoke Lambda once per unique URL.
     const ssrCachePolicy = new cloudfront.CachePolicy(this, "SsrCachePolicy", {
       cachePolicyName: `mv-webapp-ssr-${environment}${branchSuffix}`,
       defaultTtl: cdk.Duration.seconds(0),
@@ -237,6 +178,15 @@ export class WebAppStack extends cdk.Stack {
     const lambdaOrigin = new origins.FunctionUrlOrigin(fnUrl);
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(assetsBucket);
 
+    const staticBehavior: cloudfront.BehaviorOptions = {
+      origin: s3Origin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
+      cachePolicy: staticAssetsCachePolicy,
+      compress: true,
+    };
+
     this.distribution = new cloudfront.Distribution(this, "WebAppDistribution", {
       defaultBehavior: {
         origin: lambdaOrigin,
@@ -248,37 +198,11 @@ export class WebAppStack extends cdk.Stack {
         compress: true,
       },
       additionalBehaviors: {
-        // Nitro outputs static assets under /assets/ (Vite build)
-        "/assets/*": {
-          origin: s3Origin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-          cachePolicy: staticAssetsCachePolicy,
-          compress: true,
-        },
-        // Public root-level static files (favicon, robots.txt, etc.)
-        "/_build/*": {
-          origin: s3Origin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-          cachePolicy: staticAssetsCachePolicy,
-          compress: true,
-        },
-        // Downloadable documents (PDFs, spreadsheets, etc.)
-        "/docs/*": {
-          origin: s3Origin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-          cachePolicy: staticAssetsCachePolicy,
-          compress: true,
-        },
+        "/assets/*": staticBehavior,
+        "/_build/*": staticBehavior,
+        "/docs/*": staticBehavior,
+        "/content-images/*": staticBehavior,
       },
-      // Bot/scanner storms hit random paths (wp-admin, .env, …). Those 404s have no
-      // Cache-Control from the origin, so without this every probe invokes Lambda and
-      // quickly exhausts account concurrency (mv-webapp-throttles-* alarms).
       errorResponses: [
         {
           httpStatus: 404,
@@ -302,13 +226,12 @@ export class WebAppStack extends cdk.Stack {
     });
 
     // ── Static asset deployment ────────────────────────────────────────────
-    // Skip during destroy — the bucket itself is deleted by CloudFormation
     if (!isCdkDestroy) {
       new s3deploy.BucketDeployment(this, "WebAppAssetsDeployment", {
         sources: [s3deploy.Source.asset("app/.output/public")],
         destinationBucket: assetsBucket,
         distribution: this.distribution,
-        distributionPaths: ["/assets/*", "/_build/*", "/docs/*"],
+        distributionPaths: ["/assets/*", "/_build/*", "/docs/*", "/content-images/*"],
         prune: true,
         memoryLimit: 512,
       });

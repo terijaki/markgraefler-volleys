@@ -14,7 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { samsRankingQuery } from "@webapp/hooks/dataQueries";
 import dayjs from "dayjs";
 import type { RankingResponse } from "@/lambda/sams/types";
-import type { Team } from "@/lib/db/types";
+import type { PublicTeam } from "@webapp/server/functions/teams";
 import CardTitle from "./CardTitle";
 import ClubLogo from "./ClubLogo";
 import RankingTableItem from "./RankingTableItem";
@@ -25,7 +25,7 @@ type RankingTable = {
   leagueUuid: string;
   initialData?: RankingResponse;
   linkToTeamPage?: boolean;
-  clubsTeams?: Team[];
+  clubsTeams?: PublicTeam[];
   currentTeamId?: string; // When set, only highlight this specific team and disable links
   /** When true, use `initialData` from the route loader without a client refetch. */
   loaderOnly?: boolean;

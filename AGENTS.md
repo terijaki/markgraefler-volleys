@@ -16,21 +16,21 @@ Subfolder-level `AGENTS.md` files contain additional context for specific areas 
 
 - **Install deps:** `vp install` at repo root.
 - **Run webapp locally:**
-  - `vp dev` — start unified webapp dev server (includes website public routes + admin auth).
+  - `vp dev` — start unified webapp dev server (public routes; content from `app/src/content/`).
 - **Build:** `vp build`.
 - **Lint / format / typecheck:**
   - `vp check` / `vp check --fix` (lint + format + typecheck)
   - `vpr verify` (combined check + tests)
 - **Tests:** `vp test` (or `vp test <path/to/test>` for a single file).
-- **DB / scripts:** `vpr db:seed`, `vpr db:seed:sams`
+- **DB / scripts:** `vpr db:seed:sams` (SAMS provider fixtures only)
 - **CDK:** `vpr cdk:synth`, `vpr cdk:deploy`, `vpr cdk:deploy:all` (dev scripts use AWS profile `mv-dev`; prod scripts use `mv-prod`). Authenticate via AWS SSO before running CDK commands — see `docs/SETUP.md` for setup instructions.
-- **WebApp build prep:** `vp build` (outputs `.output/` with Nitro server + static assets).
+- **WebApp build prep:** `vp build` (outputs `.output/` with Nitro server + static assets, including generated content images).
 
 ## Global codebase conventions
 
 - **Formatting & linting:** Use Vite+ (Oxlint + Oxfmt). Run `vp check` to validate, `vp check --fix` to auto-fix.
 - **Strings & style:** double quotes, semicolons, 2-space indentation.
-- **Auth docs:** better-auth LLM documentation is available at https://better-auth.com/llms.txt.
+- **Club content:** git-managed typed modules under `app/src/content/` (no CMS / DynamoDB content table).
 - **Types:** prefer `import type` where applicable; keep `tsconfig.json` settings in mind when adding exports.
   - **CRITICAL:** Never cast as `unknown` or `any` — instead, find proper type-safe patterns using TypeScript's type system. For Zod schemas, use `z.infer<>` to derive proper types, use object spreading with conditional properties, or build updates incrementally with proper intermediate types.
 - **Dates:** use `dayjs` (project-wide convention — do not introduce other date libraries).
@@ -63,31 +63,17 @@ Risk tiers:
 
 - **Low** — two-way door with small blast radius: the Engineering agent may merge once CI is green, the review approves, and needed testing is done.
 - **High** — one-way door, large blast radius, or high complexity: hand to the owner, who merges.
-- **Critical path** — any change to auth and sign-in, payments and billing, permissions and roles, personal data, or secrets: an agent never merges it; the owner always merges; such PRs get the `critical-path` label. If Engineering and reviewer disagree on the tier, the higher one wins.
+- **Critical path** — any change to mail forwarding, personal email routing, payments and billing, permissions and roles, personal data, or secrets: an agent never merges it; the owner always merges; such PRs get the `critical-path` label. If Engineering and reviewer disagree on the tier, the higher one wins.
 
 Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate.mdc` and `.github/workflows/critical-path-label.yml`):
 
-- `app/src/auth/**` — better-auth server config, OTP, session storage, member/auth adapter
-- `app/src/routes/api/auth/**` — auth HTTP API handlers
-- `app/src/routes/admin/**` — admin UI, login, and OTP sign-in
-- `app/src/components/admin/**` — admin login UI
-- `app/src/lib/auth-*` — auth client and route guards
-- `app/src/lib/root-session*` — root session loading
-- `app/src/middleware.ts` — session, auth, and Admin-role middleware
-- `app/src/server/functions/session*` — session server functions
-- `app/src/server/functions/members*` — member CRUD (private email, phone, auth roles)
-- `app/src/server/functions/member-alias*` — proxy-email alias handling
-- `app/src/server/queries*` — member lookups by private/proxy email (OTP routing, admin lookup)
-- `lib/db/entities/content/member.ts` — member entity including PII and `authRole`
-- `lib/db/repositories/members*` — member repository / email index keys usage
-- `lib/db/repositories/member-email-keys.ts` — private/proxy email GSI keys
-- `lib/db/schemas.ts` — Zod schemas including member PII and roles
-- `lambda/mail/**` — inbound mail forwarder (resolves personal proxy emails)
+- `app/src/content/**` — git-managed public club content (members, teams, sponsors, locations)
+- `app/src/server/functions/members*` — public member listing / trainers
+- `lambda/mail/**` — inbound mail forwarder (resolves personal proxy emails via content + SSM)
 - `lib/mail-*.ts` — mail stacks and env (personal email delivery infra)
 - `.env.schema` — Varlock env schema and SSM/secret parameter bindings
 - `env.d.ts` — generated types for env/secrets schema
-- `lib/webapp-stack*` — injects `BETTER_AUTH_SECRET` and webapp IAM policies
-- `lib/content-db-stack*` — DynamoDB for members and auth storage indexes
+- `lib/webapp-stack*` — webapp IAM policies and static asset hosting
 - `.github/workflows/cdk-deploy.yml` — deploy workflow (OIDC, Varlock secrets)
 - `.github/workflows/cdk-destroy.yml` — destroy workflow (OIDC, Varlock secrets)
 - `.github/workflows/critical-path-label.yml` — critical-path labelling workflow (self-covering so changes to it are labelled)

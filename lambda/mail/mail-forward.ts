@@ -9,8 +9,8 @@
  *      SES Received `for=`), falling back to To/Cc club aliases when absent.
  *   4. Apply branch plus-address stripping in dev environments.
  *   5. Resolve recipient:
- *      a. Check hardcoded group aliases (trainer@, info@).
- *      b. Fall back to individual proxy email lookup in DynamoDB.
+ *      a. Check hardcoded group aliases (trainer@, info@) against git content.
+ *      b. Fall back to individual slug aliases; private emails from SSM.
  *   6. Forward raw MIME via SES — rewrite From, add Reply-To.
  *
  * Idempotency: SES stores one S3 object per envelope recipient, and EventBridge
@@ -24,18 +24,18 @@
 
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { createMembersRepository } from "@/lib/db/repositories";
-import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { SSMClient } from "@aws-sdk/client-ssm";
+import { getMember, listTrainerSlugs } from "@/app/src/content/members";
 import { parseLambdaEnv } from "../utils/env";
 import { createLambdaResources } from "../utils/resources";
 import { Sentry } from "../utils/sentry";
+import { getCachedMemberEmailsBySlug } from "./member-emails-ssm";
 import { MailForwardLambdaEnvironmentSchema, S3ObjectCreatedEventSchema } from "./types";
 
 const { logger } = createLambdaResources("mail-forward");
 
 const env = parseLambdaEnv(MailForwardLambdaEnvironmentSchema);
-const CONTENT_TABLE_NAME = env.CONTENT_TABLE_NAME;
+const MEMBER_EMAILS_SSM_PREFIX = env.MEMBER_EMAILS_SSM_PREFIX;
 const FORWARD_FROM_EMAIL = env.FORWARD_FROM_EMAIL;
 const RECIPIENT_DOMAIN = env.RECIPIENT_DOMAIN;
 const BRANCH_NAME = env.BRANCH_NAME || "";
@@ -47,12 +47,16 @@ const OVERSIZE_HEADER_FETCH_RANGE_BYTES = 16 * 1024;
 const UNKNOWN_SENDER_PLACEHOLDER_EMAIL = "unknown@example.com";
 const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const dynamoBaseClient = new DynamoDBClient({});
-const docClient = DynamoDBDocumentClient.from(dynamoBaseClient);
-const membersRepository = createMembersRepository(docClient, CONTENT_TABLE_NAME);
-
 const s3 = new S3Client({});
 const ses = new SESv2Client({});
+const ssm = new SSMClient({});
+
+async function loadPrivateEmailsBySlug(): Promise<Map<string, string>> {
+  return getCachedMemberEmailsBySlug({
+    ssm,
+    prefix: MEMBER_EMAILS_SSM_PREFIX,
+  });
+}
 
 type ParsedOriginalSender = {
   name: string;
@@ -82,46 +86,30 @@ type SendForwardedEmailInput = {
 };
 
 /**
- * Hardcoded group aliases mapped to DynamoDB query predicates.
+ * Hardcoded group aliases mapped to trainer slugs from git-managed content.
+ * Private destination emails come from SSM (never from git).
  */
 async function resolveGroupAlias(localPart: string): Promise<string[] | null> {
-  const resolvers: Record<string, () => Promise<string[]>> = {
-    trainer: async () => {
-      const { items } = await membersRepository.listTrainers();
-      return collectRoutableEmails(
-        items
-          .filter((m) => m.privateEmail)
-          .map((m) => ({ email: m.privateEmail as string, memberId: m.id })),
-        "trainer",
-      );
-    },
-    info: async () => {
-      const { items } = await membersRepository.listTrainers();
-      const emails = new Set<string>();
-      for (const m of items) {
-        if (!m.privateEmail) continue;
-        const sanitized = sanitizeRoutableEmail(m.privateEmail, {
-          memberId: m.id,
-          source: "info",
-        });
-        if (sanitized) emails.add(sanitized);
-      }
-      return Array.from(emails);
-    },
-  };
+  const normalized = localPart.toLowerCase();
+  if (normalized !== "trainer" && normalized !== "info") return null;
 
-  const resolver = resolvers[localPart.toLowerCase()];
-  if (!resolver) return null;
-  return resolver();
+  const privateEmails = await loadPrivateEmailsBySlug();
+  const trainerSlugs = listTrainerSlugs();
+  return collectRoutableEmails(
+    trainerSlugs.flatMap((slug) => {
+      const email = privateEmails.get(slug);
+      return email ? [{ email, memberId: slug }] : [];
+    }),
+    normalized,
+  );
 }
 
 /**
  * Strip the branch plus-address suffix from a local part so it can be matched
- * against a hardcoded group alias name (trainer, info).
+ * against a group alias name (trainer, info) or a member slug.
  *
- * Individual member aliases are stored in DDB **with** the suffix
- * (e.g. `max.mueller+feat-x@new.markgraefler-volleys.de`), so their lookup uses the raw
- * to-address unchanged. Only group-alias recognition needs the stripped form.
+ * Dev addresses look like `max.mueller+feat-x@new.markgraefler-volleys.de`;
+ * content + SSM keys use the bare slug `max.mueller`.
  */
 function stripBranchSuffix(localPart: string): string {
   if (!BRANCH_NAME) return localPart;
@@ -922,23 +910,20 @@ const lambdaHandler = async (event: unknown) => {
     const [rawLocalPart] = toAddress.split("@");
     if (!rawLocalPart) continue;
 
-    // Strip branch suffix only to recognise group alias names (trainer, info).
-    // Individual aliases are stored in DDB WITH the suffix, so toAddress is used
-    // directly for those lookups.
-    const localPartForGroupCheck = stripBranchSuffix(rawLocalPart);
+    const slugOrAlias = stripBranchSuffix(rawLocalPart);
 
     // Try group alias resolution first (trainer@, info@)
-    const groupTargets = await resolveGroupAlias(localPartForGroupCheck);
+    const groupTargets = await resolveGroupAlias(slugOrAlias);
     if (groupTargets !== null) {
       if (groupTargets.length === 0) {
         logger.info("Group alias has no routable members — skipping", {
-          localPart: localPartForGroupCheck,
+          localPart: slugOrAlias,
         });
         continue;
       }
 
       logger.info("Forwarding to group alias recipients", {
-        localPart: localPartForGroupCheck,
+        localPart: slugOrAlias,
         count: groupTargets.length,
       });
 
@@ -962,29 +947,36 @@ const lambdaHandler = async (event: unknown) => {
       continue;
     }
 
-    // Individual alias lookup via proxyEmail GSI.
-    // toAddress already contains the branch suffix in dev (e.g. max.mueller+feat-x@new.markgraefler-volleys.de),
-    // which matches what the admin stored when they confirmed the alias suggestion.
-    const member = await membersRepository.getByProxyEmail(toAddress);
-
-    if (!member || !member.privateEmail) {
-      logger.info("Unknown alias or no private email — skipping", { toAddress });
+    // Individual alias: slug must exist in git content; private email from SSM.
+    const member = getMember(slugOrAlias);
+    if (!member) {
+      logger.info("Unknown alias — skipping", { toAddress, slug: slugOrAlias });
       continue;
     }
 
-    const sanitizedPrivateEmail = sanitizeRoutableEmail(member.privateEmail, {
-      memberId: member.id,
+    const privateEmails = await loadPrivateEmailsBySlug();
+    const privateEmail = privateEmails.get(member.slug);
+    if (!privateEmail) {
+      logger.info("Known member has no private email in SSM — skipping", {
+        toAddress,
+        memberId: member.slug,
+      });
+      continue;
+    }
+
+    const sanitizedPrivateEmail = sanitizeRoutableEmail(privateEmail, {
+      memberId: member.slug,
       source: "individual",
     });
     if (!sanitizedPrivateEmail) {
       logger.info("Member private email is not routable — skipping", {
         toAddress,
-        memberId: member.id,
+        memberId: member.slug,
       });
       continue;
     }
 
-    logger.info("Forwarding individual alias", { toAddress, targetMember: member.id });
+    logger.info("Forwarding individual alias", { toAddress, targetMember: member.slug });
     const result = await sendForwardedEmail({
       rawMime,
       originalFrom,

@@ -28,7 +28,6 @@ import { Megaphone as IconSubscribe, Users } from "lucide-react";
 import { Suspense, useMemo } from "react";
 import type { PublicMember } from "@webapp/server/functions/members";
 import {
-  useFileUrls,
   useLocations,
   useMembers,
   useSamsRoster,
@@ -314,27 +313,16 @@ function TeamMemberRow({ member, avatarUrl }: { member: PublicMember; avatarUrl?
   return content;
 }
 
-function TeamMemberList({
-  title,
-  memberList,
-  avatarUrlByS3Key,
-}: {
-  title: string;
-  memberList?: PublicMember[];
-  avatarUrlByS3Key?: Map<string, string>;
-}) {
+function TeamMemberList({ title, memberList }: { title: string; memberList?: PublicMember[] }) {
   if (!memberList || memberList.length === 0) return null;
 
   return (
     <Stack>
       <CardTitle>{title}</CardTitle>
       <Flex wrap="wrap" gap="xl">
-        {memberList.map((member) => {
-          const avatarUrl = member.avatarS3Key
-            ? avatarUrlByS3Key?.get(member.avatarS3Key)
-            : undefined;
-          return <TeamMemberRow key={member.id} member={member} avatarUrl={avatarUrl} />;
-        })}
+        {memberList.map((member) => (
+          <TeamMemberRow key={member.id} member={member} avatarUrl={member.avatarSrc} />
+        ))}
       </Flex>
     </Stack>
   );
@@ -350,26 +338,6 @@ function TeamTrainers({ team }: { team: NonNullable<ReturnType<typeof useTeamByS
     ?.map((id) => members?.items.find((m) => m.id === id))
     .filter((x): x is NonNullable<typeof x> => x != null);
 
-  const avatarS3Keys = useMemo(
-    () =>
-      [
-        ...(trainers?.map((t) => t.avatarS3Key).filter(Boolean) || []),
-        ...(contacts?.map((c) => c.avatarS3Key).filter(Boolean) || []),
-      ] as string[],
-    [trainers, contacts],
-  );
-
-  const { data: avatarUrls } = useFileUrls(avatarS3Keys);
-
-  const avatarUrlByS3Key = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const [index, s3Key] of avatarS3Keys.entries()) {
-      const url = avatarUrls?.[index];
-      if (url) map.set(s3Key, url);
-    }
-    return map;
-  }, [avatarS3Keys, avatarUrls]);
-
   if (!trainers?.length && !contacts?.length) {
     return (
       <Card>
@@ -384,11 +352,10 @@ function TeamTrainers({ team }: { team: NonNullable<ReturnType<typeof useTeamByS
   return (
     <Card>
       <Flex wrap="wrap" columnGap="xl" rowGap="md">
-        <TeamMemberList title="Trainer" memberList={trainers} avatarUrlByS3Key={avatarUrlByS3Key} />
+        <TeamMemberList title="Trainer" memberList={trainers} />
         <TeamMemberList
           title={contacts && contacts.length > 1 ? "Ansprechpersonen" : "Ansprechperson"}
           memberList={contacts}
-          avatarUrlByS3Key={avatarUrlByS3Key}
         />
       </Flex>
     </Card>
@@ -453,7 +420,7 @@ function TeamRoster({
       team.trainerIds
         ?.map((id) => members?.items.find((m) => m.id === id)?.name)
         .filter((name): name is string => Boolean(name)) ?? [],
-    [members?.items, team.trainerIds],
+    [members, team.trainerIds],
   );
 
   const officialsWithRole = useMemo(
@@ -537,14 +504,12 @@ function TeamRoster({
 }
 
 function TeamPictures({ team }: { team: NonNullable<ReturnType<typeof useTeamBySlug>["data"]> }) {
-  const { data: imageUrls } = useFileUrls(team.pictureS3Keys || []);
-
-  if (!team.pictureS3Keys || team.pictureS3Keys.length === 0) return null;
+  if (!team.pictureSrcs || team.pictureSrcs.length === 0) return null;
 
   return (
     <Card>
       <CardTitle>Team Fotos</CardTitle>
-      <ImageGallery images={imageUrls || []} />
+      <ImageGallery images={team.pictureSrcs} />
     </Card>
   );
 }

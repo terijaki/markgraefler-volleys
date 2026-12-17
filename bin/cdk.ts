@@ -5,9 +5,7 @@ import { getSanitizedBranch } from "@utils/deploy-branch";
 import { getCdkNaming } from "@utils/cdk-naming";
 import * as cdk from "aws-cdk-lib";
 import { DNS } from "@/project.config";
-import { BunTimeStack } from "../lib/buntime-stack";
 import { BudgetStack } from "../lib/budget-stack";
-import { ContentDbStack } from "../lib/content-db-stack";
 import { DnsStack } from "../lib/dns-stack";
 import { MailInfraStack } from "../lib/mail-infra-stack";
 import { MailStack } from "../lib/mail-stack";
@@ -22,7 +20,6 @@ const app = new cdk.App();
 const environment = ENV.CDK_ENVIRONMENT || "dev";
 const isProd = environment === "prod";
 const deployMailInfra = process.env.CDK_DEPLOY_MAIL_INFRA === "true";
-const deployBuntime = process.env.CDK_DEPLOY_BUNTIME === "true";
 
 const branch = getSanitizedBranch();
 const deployAccountOpsStacks = shouldDeployAccountOpsStacks({ isProd, branch });
@@ -50,19 +47,10 @@ if (deployMailInfra) {
     hostedZoneId: isProd ? DNS.prod.hostedZoneId : DNS.dev.hostedZoneId,
     hostedZoneName: isProd ? DNS.prod.hostedZoneName : DNS.dev.hostedZoneName,
   });
-} else if (deployBuntime) {
-  const bunTimeStackName = isProd ? "BunTimeStack-Prod" : "BunTimeStack-Dev";
-  new BunTimeStack(app, bunTimeStackName, {
-    ...commonStackProps,
-    description: `Bun ${environment} Lambda runtime layer (account-scoped)`,
-    stackProps: { environment },
-    terminationProtection: true,
-  });
 } else {
   // Environment-specific configuration
   const { stackName, envLabel } = getCdkNaming(isProd, branch);
 
-  const contentDbStackName = stackName("ContentDbStack");
   const mediaStackName = stackName("MediaStack");
   const webappStackName = stackName("WebAppStack");
   const samsStackName = stackName("SamsStack");
@@ -87,11 +75,6 @@ if (deployMailInfra) {
           nameservers: DNS.dev.delegationNameservers,
         }
       : undefined,
-  });
-
-  const contentDbStack = new ContentDbStack(app, contentDbStackName, {
-    ...commonStackProps,
-    description: `Content Database Tables (${envLabel})`,
   });
 
   const mediaStack = new MediaStack(app, mediaStackName, {
@@ -127,21 +110,18 @@ if (deployMailInfra) {
 
   const webappStack = new WebAppStack(app, webappStackName, {
     ...commonStackProps,
-    description: `MV WebApp + Admin (${envLabel})`,
-    contentTableName: contentDbStack.contentTableName,
+    description: `MV WebApp (${envLabel})`,
     socialTableName: socialMediaStack.socialTableName,
     mediaBucketName: mediaStack.bucketName,
     mediaCloudFrontUrl: mediaStack.cloudFrontUrl,
     hostedZone: dnsStack.hostedZone,
     cloudFrontCertificate: dnsStack.cloudFrontCertificate,
-    imageProcessorFunctionName: mediaStack.imageProcessorFunctionName,
   });
 
   // Mail forwarding stack — branch-scoped Lambda/EventBridge/DLQ/alarms
   new MailStack(app, mailStackName, {
     ...commonStackProps,
     description: `Inbound Mail Forwarding (${envLabel})`,
-    contentTableName: contentDbStack.contentTableName,
     alertEmail: dlqAlertEmail,
   });
   if (deployAccountOpsStacks) {
@@ -175,9 +155,6 @@ if (deployMailInfra) {
         description: `Monitoring & Alerting (${envLabel})`,
         alertEmail: monitoringEmail,
         webappLambda: webappStack.webappLambda,
-        contentTables: {
-          content: contentDbStack.contentTable,
-        },
         mediaBucket: mediaStack.bucket,
         mediaDistribution: mediaStack.distribution,
         websiteDistribution: webappStack.distribution,

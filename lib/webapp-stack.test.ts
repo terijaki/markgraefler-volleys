@@ -4,7 +4,7 @@ import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import * as route53 from "aws-cdk-lib/aws-route53";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { SOCIAL_TABLE_ENV_VAR, CONTENT_TABLE_ENV_VAR } from "./db/env";
+import { SOCIAL_TABLE_ENV_VAR } from "./db/env";
 import { createTestApp } from "./test-helpers";
 
 const { buildMock } = vi.hoisted(() => ({
@@ -66,7 +66,6 @@ function ensureNitroOutputFixtures() {
 
 function createDependencies() {
   return {
-    contentTableName: "mv-content-dev",
     socialTableName: "mv-social-dev",
     mediaBucketName: "markgraefler-volleys-media-dev",
   };
@@ -76,7 +75,6 @@ describe("WebAppStack", () => {
   beforeEach(() => {
     buildMock.mockClear();
     cleanupOutputFixtures = ensureNitroOutputFixtures();
-    process.env.BETTER_AUTH_SECRET = "test-auth-secret";
     delete process.env.CDK_DESTROY;
   });
 
@@ -142,13 +140,10 @@ describe("WebAppStack", () => {
       MemorySize: 1024,
       Environment: {
         Variables: {
-          [CONTENT_TABLE_ENV_VAR]: Match.anyValue(),
           [SOCIAL_TABLE_ENV_VAR]: Match.anyValue(),
           APP_BASE_URL: "https://dev.new.markgraefler-volleys.de",
-          BETTER_AUTH_SECRET: "test-auth-secret",
           CDK_ENVIRONMENT: "dev",
           MEDIA_CLOUDFRONT_URL: "https://media.example.com",
-
           MEDIA_BUCKET_NAME: Match.anyValue(),
           NODE_ENV: "production",
           SAMS_TABLE_NAME: Match.anyValue(),
@@ -234,7 +229,7 @@ describe("WebAppStack", () => {
     });
   });
 
-  it("configures image processor invoke permissions when function name is provided", () => {
+  it("serves build-time content images from the static assets origin", () => {
     const app = createTestApp();
     const dependencies = createDependencies();
 
@@ -244,37 +239,13 @@ describe("WebAppStack", () => {
         environment: "dev",
         branch: "",
       },
-      imageProcessorFunctionName: "mv-bun-image-processor-dev",
       ...dependencies,
     });
 
     const template = Template.fromStack(stack);
-
-    template.hasResourceProperties("AWS::Lambda::Function", {
-      FunctionName: "mv-webapp-dev",
-      Environment: {
-        Variables: Match.objectLike({
-          IMAGE_PROCESSOR_FUNCTION_NAME: "mv-bun-image-processor-dev",
-        }),
-      },
-    });
-
-    template.hasResourceProperties("AWS::IAM::Policy", {
-      PolicyDocument: {
-        Statement: Match.arrayWith([
-          Match.objectLike({
-            Action: "lambda:InvokeFunction",
-            Resource: Match.arrayWith([
-              Match.objectLike({
-                "Fn::Join": Match.arrayWith([
-                  Match.arrayWith([Match.stringLikeRegexp("mv-bun-image-processor-dev")]),
-                ]),
-              }),
-            ]),
-          }),
-        ]),
-      },
-    });
+    const distributions = template.findResources("AWS::CloudFront::Distribution");
+    const serialized = JSON.stringify(distributions);
+    expect(serialized).toContain("/content-images/*");
   });
 
   it("configures production aliases for apex and www domains", () => {

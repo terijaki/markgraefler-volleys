@@ -19,20 +19,10 @@ import { Route as LayoutMatchesRouteImport } from './routes/_layout/matches'
 import { Route as LayoutMemberRouteImport } from './routes/_layout/member'
 import { Route as LayoutTabelleRouteImport } from './routes/_layout/tabelle'
 import { Route as LayoutTeamsRouteImport } from './routes/_layout/teams'
-import { Route as AdminLayoutRouteImport } from './routes/admin/_layout'
-import { Route as AdminLoginRouteImport } from './routes/admin/login'
-import { Route as AdminOtpLoginRouteImport } from './routes/admin/otp-login'
 import { Route as IcsTeamSlugRouteImport } from './routes/ics/$teamSlug'
 import { Route as LayoutMatchesIndexRouteImport } from './routes/_layout/matches.index'
 import { Route as LayoutTeamsIndexRouteImport } from './routes/_layout/teams.index'
 import { Route as LayoutTeamsSlugRouteImport } from './routes/_layout/teams.$slug'
-import { Route as AdminLayoutIndexRouteImport } from './routes/admin/_layout/index'
-import { Route as AdminLayoutLocationsRouteImport } from './routes/admin/_layout/locations'
-import { Route as AdminLayoutMembersRouteImport } from './routes/admin/_layout/members'
-import { Route as AdminLayoutSamsRouteImport } from './routes/admin/_layout/sams'
-import { Route as AdminLayoutSponsorsRouteImport } from './routes/admin/_layout/sponsors'
-import { Route as AdminLayoutTeamsRouteImport } from './routes/admin/_layout/teams'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -83,21 +73,6 @@ const LayoutTeamsRoute = LayoutTeamsRouteImport.update({
   path: '/teams',
   getParentRoute: () => LayoutRoute,
 } as any)
-const AdminLayoutRoute = AdminLayoutRouteImport.update({
-  id: '/admin/_layout',
-  path: '/admin',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminLoginRoute = AdminLoginRouteImport.update({
-  id: '/admin/login',
-  path: '/admin/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminOtpLoginRoute = AdminOtpLoginRouteImport.update({
-  id: '/admin/otp-login',
-  path: '/admin/otp-login',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const IcsTeamSlugRoute = IcsTeamSlugRouteImport.update({
   id: '/ics/$teamSlug',
   path: '/ics/$teamSlug',
@@ -118,41 +93,6 @@ const LayoutTeamsSlugRoute = LayoutTeamsSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => LayoutTeamsRoute,
 } as any)
-const AdminLayoutIndexRoute = AdminLayoutIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const AdminLayoutLocationsRoute = AdminLayoutLocationsRouteImport.update({
-  id: '/locations',
-  path: '/locations',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const AdminLayoutMembersRoute = AdminLayoutMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const AdminLayoutSamsRoute = AdminLayoutSamsRouteImport.update({
-  id: '/sams',
-  path: '/sams',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const AdminLayoutSponsorsRoute = AdminLayoutSponsorsRouteImport.update({
-  id: '/sponsors',
-  path: '/sponsors',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const AdminLayoutTeamsRoute = AdminLayoutTeamsRouteImport.update({
-  id: '/teams',
-  path: '/teams',
-  getParentRoute: () => AdminLayoutRoute,
-} as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -164,20 +104,10 @@ export interface FileRoutesByFullPath {
   '/member': typeof LayoutMemberRoute
   '/tabelle': typeof LayoutTabelleRoute
   '/teams': typeof LayoutTeamsRouteWithChildren
-  '/admin': typeof AdminLayoutRouteWithChildren
-  '/admin/login': typeof AdminLoginRoute
-  '/admin/otp-login': typeof AdminOtpLoginRoute
   '/ics/$teamSlug': typeof IcsTeamSlugRoute
   '/teams/$slug': typeof LayoutTeamsSlugRoute
-  '/admin/locations': typeof AdminLayoutLocationsRoute
-  '/admin/members': typeof AdminLayoutMembersRoute
-  '/admin/sams': typeof AdminLayoutSamsRoute
-  '/admin/sponsors': typeof AdminLayoutSponsorsRoute
-  '/admin/teams': typeof AdminLayoutTeamsRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
   '/matches/': typeof LayoutMatchesIndexRoute
   '/teams/': typeof LayoutTeamsIndexRoute
-  '/admin/': typeof AdminLayoutIndexRoute
 }
 export interface FileRoutesByTo {
   '/brand': typeof LayoutBrandRoute
@@ -186,20 +116,11 @@ export interface FileRoutesByTo {
   '/live': typeof LayoutLiveRoute
   '/member': typeof LayoutMemberRoute
   '/tabelle': typeof LayoutTabelleRoute
-  '/admin/login': typeof AdminLoginRoute
-  '/admin/otp-login': typeof AdminOtpLoginRoute
   '/ics/$teamSlug': typeof IcsTeamSlugRoute
   '/': typeof LayoutIndexRoute
   '/teams/$slug': typeof LayoutTeamsSlugRoute
-  '/admin/locations': typeof AdminLayoutLocationsRoute
-  '/admin/members': typeof AdminLayoutMembersRoute
-  '/admin/sams': typeof AdminLayoutSamsRoute
-  '/admin/sponsors': typeof AdminLayoutSponsorsRoute
-  '/admin/teams': typeof AdminLayoutTeamsRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
   '/matches': typeof LayoutMatchesIndexRoute
   '/teams': typeof LayoutTeamsIndexRoute
-  '/admin': typeof AdminLayoutIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -212,21 +133,11 @@ export interface FileRoutesById {
   '/_layout/member': typeof LayoutMemberRoute
   '/_layout/tabelle': typeof LayoutTabelleRoute
   '/_layout/teams': typeof LayoutTeamsRouteWithChildren
-  '/admin/_layout': typeof AdminLayoutRouteWithChildren
-  '/admin/login': typeof AdminLoginRoute
-  '/admin/otp-login': typeof AdminOtpLoginRoute
   '/ics/$teamSlug': typeof IcsTeamSlugRoute
   '/_layout/': typeof LayoutIndexRoute
   '/_layout/teams/$slug': typeof LayoutTeamsSlugRoute
-  '/admin/_layout/locations': typeof AdminLayoutLocationsRoute
-  '/admin/_layout/members': typeof AdminLayoutMembersRoute
-  '/admin/_layout/sams': typeof AdminLayoutSamsRoute
-  '/admin/_layout/sponsors': typeof AdminLayoutSponsorsRoute
-  '/admin/_layout/teams': typeof AdminLayoutTeamsRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
   '/_layout/matches/': typeof LayoutMatchesIndexRoute
   '/_layout/teams/': typeof LayoutTeamsIndexRoute
-  '/admin/_layout/': typeof AdminLayoutIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -240,20 +151,10 @@ export interface FileRouteTypes {
     | '/member'
     | '/tabelle'
     | '/teams'
-    | '/admin'
-    | '/admin/login'
-    | '/admin/otp-login'
     | '/ics/$teamSlug'
     | '/teams/$slug'
-    | '/admin/locations'
-    | '/admin/members'
-    | '/admin/sams'
-    | '/admin/sponsors'
-    | '/admin/teams'
-    | '/api/auth/$'
     | '/matches/'
     | '/teams/'
-    | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/brand'
@@ -262,20 +163,11 @@ export interface FileRouteTypes {
     | '/live'
     | '/member'
     | '/tabelle'
-    | '/admin/login'
-    | '/admin/otp-login'
     | '/ics/$teamSlug'
     | '/'
     | '/teams/$slug'
-    | '/admin/locations'
-    | '/admin/members'
-    | '/admin/sams'
-    | '/admin/sponsors'
-    | '/admin/teams'
-    | '/api/auth/$'
     | '/matches'
     | '/teams'
-    | '/admin'
   id:
     | '__root__'
     | '/_layout'
@@ -287,30 +179,16 @@ export interface FileRouteTypes {
     | '/_layout/member'
     | '/_layout/tabelle'
     | '/_layout/teams'
-    | '/admin/_layout'
-    | '/admin/login'
-    | '/admin/otp-login'
     | '/ics/$teamSlug'
     | '/_layout/'
     | '/_layout/teams/$slug'
-    | '/admin/_layout/locations'
-    | '/admin/_layout/members'
-    | '/admin/_layout/sams'
-    | '/admin/_layout/sponsors'
-    | '/admin/_layout/teams'
-    | '/api/auth/$'
     | '/_layout/matches/'
     | '/_layout/teams/'
-    | '/admin/_layout/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   LayoutRoute: typeof LayoutRouteWithChildren
-  AdminLayoutRoute: typeof AdminLayoutRouteWithChildren
-  AdminLoginRoute: typeof AdminLoginRoute
-  AdminOtpLoginRoute: typeof AdminOtpLoginRoute
   IcsTeamSlugRoute: typeof IcsTeamSlugRoute
-  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -385,27 +263,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutTeamsRouteImport
       parentRoute: typeof LayoutRoute
     }
-    '/admin/_layout': {
-      id: '/admin/_layout'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminLayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/login': {
-      id: '/admin/login'
-      path: '/admin/login'
-      fullPath: '/admin/login'
-      preLoaderRoute: typeof AdminLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/otp-login': {
-      id: '/admin/otp-login'
-      path: '/admin/otp-login'
-      fullPath: '/admin/otp-login'
-      preLoaderRoute: typeof AdminOtpLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/ics/$teamSlug': {
       id: '/ics/$teamSlug'
       path: '/ics/$teamSlug'
@@ -433,55 +290,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/teams/$slug'
       preLoaderRoute: typeof LayoutTeamsSlugRouteImport
       parentRoute: typeof LayoutTeamsRoute
-    }
-    '/admin/_layout/': {
-      id: '/admin/_layout/'
-      path: '/'
-      fullPath: '/admin/'
-      preLoaderRoute: typeof AdminLayoutIndexRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/admin/_layout/locations': {
-      id: '/admin/_layout/locations'
-      path: '/locations'
-      fullPath: '/admin/locations'
-      preLoaderRoute: typeof AdminLayoutLocationsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/admin/_layout/members': {
-      id: '/admin/_layout/members'
-      path: '/members'
-      fullPath: '/admin/members'
-      preLoaderRoute: typeof AdminLayoutMembersRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/admin/_layout/sams': {
-      id: '/admin/_layout/sams'
-      path: '/sams'
-      fullPath: '/admin/sams'
-      preLoaderRoute: typeof AdminLayoutSamsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/admin/_layout/sponsors': {
-      id: '/admin/_layout/sponsors'
-      path: '/sponsors'
-      fullPath: '/admin/sponsors'
-      preLoaderRoute: typeof AdminLayoutSponsorsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/admin/_layout/teams': {
-      id: '/admin/_layout/teams'
-      path: '/teams'
-      fullPath: '/admin/teams'
-      preLoaderRoute: typeof AdminLayoutTeamsRouteImport
-      parentRoute: typeof AdminLayoutRoute
-    }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -539,35 +347,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
 const LayoutRouteWithChildren =
   LayoutRoute._addFileChildren(LayoutRouteChildren)
 
-interface AdminLayoutRouteChildren {
-  AdminLayoutLocationsRoute: typeof AdminLayoutLocationsRoute
-  AdminLayoutMembersRoute: typeof AdminLayoutMembersRoute
-  AdminLayoutSamsRoute: typeof AdminLayoutSamsRoute
-  AdminLayoutSponsorsRoute: typeof AdminLayoutSponsorsRoute
-  AdminLayoutTeamsRoute: typeof AdminLayoutTeamsRoute
-  AdminLayoutIndexRoute: typeof AdminLayoutIndexRoute
-}
-
-const AdminLayoutRouteChildren: AdminLayoutRouteChildren = {
-  AdminLayoutLocationsRoute: AdminLayoutLocationsRoute,
-  AdminLayoutMembersRoute: AdminLayoutMembersRoute,
-  AdminLayoutSamsRoute: AdminLayoutSamsRoute,
-  AdminLayoutSponsorsRoute: AdminLayoutSponsorsRoute,
-  AdminLayoutTeamsRoute: AdminLayoutTeamsRoute,
-  AdminLayoutIndexRoute: AdminLayoutIndexRoute,
-}
-
-const AdminLayoutRouteWithChildren = AdminLayoutRoute._addFileChildren(
-  AdminLayoutRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   LayoutRoute: LayoutRouteWithChildren,
-  AdminLayoutRoute: AdminLayoutRouteWithChildren,
-  AdminLoginRoute: AdminLoginRoute,
-  AdminOtpLoginRoute: AdminOtpLoginRoute,
   IcsTeamSlugRoute: IcsTeamSlugRoute,
-  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
