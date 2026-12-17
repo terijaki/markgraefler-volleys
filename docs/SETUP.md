@@ -22,9 +22,6 @@ CDK_ENVIRONMENT="dev"
 CDK_BUDGET_ALERT_EMAIL="you@example.com"
 CDK_MONITORING_ALERT_EMAIL="you@example.com"
 
-# Auth
-BETTER_AUTH_SECRET=""
-
 # Sentry (build-time source maps; runtime environment uses CDK_ENVIRONMENT on Lambda)
 SENTRY_AUTH_TOKEN=""
 ```
@@ -75,7 +72,7 @@ export AWS_PROFILE=mv-dev
 export AWS_REGION=eu-central-1
 ```
 
-After this, all `vpr cdk:*` and `vpr db:*` commands will use your dev account automatically.
+After this, all `vpr cdk:*` and `vpr db:seed:sams` commands will use your dev account automatically.
 
 For prod operations, replace `mv-dev` with `mv-prod` in step 2.
 
@@ -85,10 +82,9 @@ For prod operations, replace `mv-dev` with `mv-prod` in step 2.
 vp dev              # Start local dev server
 vp check            # Lint + typecheck
 vp test             # Run tests
-vpr verify      # Lint + typecheck + tests (full quality gate)
+vpr verify          # Lint + typecheck + tests (full quality gate)
 
-vpr db:seed         # Seed dev DynamoDB with fake data
-vpr db:seed:sams    # Trigger SAMS sync Lambdas
+vpr db:seed:sams    # Trigger SAMS sync Lambdas (dev fixtures)
 
 vpr cdk:synth       # Synthesize CDK stacks (dev)
 vpr cdk:diff        # Show changes vs deployed (dev)
@@ -96,19 +92,26 @@ vpr cdk:deploy:all  # Deploy all stacks (dev)
 vpr cdk:deploy:prod # Deploy all stacks (prod, requires mv-prod credentials)
 ```
 
-## Bun runtime layer (image processing)
+## Club content and images
 
-Image processing uses `Bun.Image` on a custom Lambda runtime. The Bun binary is published as an account-scoped layer via `BunTimeStack` — deploy **once per AWS account** before MediaStack can deploy:
+Public club data (teams, members, sponsors, locations) lives in typed TypeScript modules under `app/src/content/`. Source images are committed under `app/content-assets/` and processed at build time via `Bun.Image` (`scripts/build-images.ts`, wired through the Vite plugin) into `app/public/content-images/` (gitignored).
 
-```sh
-# Dev account (926634327887)
-vpr cdk:deploy:buntime
+Do **not** put private member emails in git.
 
-# Prod account (883425316554)
-vpr cdk:deploy:buntime:prod
-```
+## Member private emails (SSM)
 
-`BunTimeStack` is **not** part of `cdk deploy --all` or GitHub Actions. Feature-branch destroy workflows never include it. The layer ARN is stored in SSM at `/markgraefler-volleys/lambda/buntime-arn`.
+Mail forwarding resolves proxy aliases to private destinations via SSM Parameter Store. Create one SecureString parameter per member slug:
+
+| Field    | Value                                         |
+| -------- | --------------------------------------------- |
+| Name     | `/mv/<env>/member-emails/<slug>`              |
+| Type     | `SecureString`                                |
+| DataType | `email`                                       |
+| Value    | private destination address (never committed) |
+
+Examples: `/mv/dev/member-emails/member.one`, `/mv/prod/member-emails/member.one`.
+
+The mail-forward Lambda reads the path with `GetParametersByPath` (cached in memory) and never logs parameter values.
 
 ## GitHub Actions / CI
 
@@ -158,4 +161,4 @@ The workflow files reference the IAM role ARNs directly. The role ARN is configu
 
 The role name is intentionally stable across accounts: `GitHubActionsCDKRole`. Only the account ID changes between prod and dev.
 
-Application and deployment environment values such as `BETTER_AUTH_SECRET` and `CDK_BUDGET_ALERT_EMAIL` are **not** stored as GitHub repository secrets. GitHub Actions assumes the appropriate AWS role via OIDC, then Varlock loads those values from AWS SSM Parameter Store / AWS Secrets Manager as defined by the environment schema.
+Application and deployment environment values such as `CDK_BUDGET_ALERT_EMAIL` are **not** stored as GitHub repository secrets. GitHub Actions assumes the appropriate AWS role via OIDC, then Varlock loads those values from AWS SSM Parameter Store / AWS Secrets Manager as defined by the environment schema.

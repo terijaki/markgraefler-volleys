@@ -9,6 +9,7 @@ import {
 } from "./index";
 import { locations } from "./locations";
 import { members } from "./members";
+import { selectActiveSponsors } from "./sponsors";
 import { teams } from "./teams";
 
 describe("git-managed content", () => {
@@ -58,5 +59,18 @@ describe("git-managed content", () => {
   it("filters expired sponsors at request time", () => {
     const active = getPublicSponsors(new Date("2099-01-01T00:00:00.000Z"));
     expect(active.items.map((s) => s.slug)).toContain("spielzeit-ninja");
+  });
+
+  it("excludes sponsors with past expiresAt while keeping future and unset", () => {
+    const now = new Date("2024-06-15T12:00:00.000Z");
+    const active = selectActiveSponsors(
+      [
+        { slug: "sponsor-unset", name: "Unset Expiry" },
+        { slug: "sponsor-future", name: "Future Expiry", expiresAt: "2099-12-31T00:00:00.000Z" },
+        { slug: "sponsor-past", name: "Past Expiry", expiresAt: "2020-01-01T00:00:00.000Z" },
+      ],
+      now,
+    );
+    expect(active.map((s) => s.slug).sort()).toEqual(["sponsor-future", "sponsor-unset"]);
   });
 });
