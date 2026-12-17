@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect } from "vite-plus/test";
+import { describe, it, expect } from "vite-plus/test";
 import { Template } from "aws-cdk-lib/assertions";
 import { MediaStack } from "./media-stack";
 import { createTestApp } from "./test-helpers";
@@ -239,84 +239,27 @@ describe("MediaStack", () => {
     });
   });
 
-  describe("Image processor", () => {
-    beforeEach(() => {
-      process.env.CDK_ENVIRONMENT = "dev";
-      process.env.CDK_BRANCH_OVERWRITE = "main";
+  it("does not create an image processor Lambda (content images are build-time static)", () => {
+    const app = createTestApp();
+    const stack = new MediaStack(app, "TestStack", {
+      stackProps: {
+        environment: "dev",
+        branch: "",
+      },
     });
 
-    afterEach(() => {
-      Reflect.deleteProperty(process.env, "CDK_ENVIRONMENT");
-      Reflect.deleteProperty(process.env, "CDK_BRANCH_OVERWRITE");
-    });
-
-    it("creates a Bun image processor Lambda on provided.al2023", () => {
-      const app = createTestApp();
-      const stack = new MediaStack(app, "TestStack", {
-        stackProps: {
-          environment: "dev",
-          branch: "",
-        },
-      });
-
-      const template = Template.fromStack(stack);
-
-      template.hasResourceProperties("AWS::Lambda::Function", {
-        FunctionName: "mv-bun-image-processor-dev",
-        Runtime: "provided.al2023",
-        Architectures: ["x86_64"],
-        Handler: "index.handler",
-        Timeout: 300,
-      });
-    });
-
-    it("does not attach an ImageMagick layer", () => {
-      const app = createTestApp();
-      const stack = new MediaStack(app, "TestStack", {
-        stackProps: {
-          environment: "dev",
-          branch: "",
-        },
-      });
-
-      const template = Template.fromStack(stack);
-      const functions = template.findResources("AWS::Lambda::Function");
-      const imageProcessor = Object.values(functions).find(
-        (resource) =>
-          (resource.Properties as { FunctionName?: string }).FunctionName ===
-          "mv-bun-image-processor-dev",
-      );
-
-      expect(imageProcessor).toBeDefined();
-      const layers =
-        (imageProcessor as { Properties: { Layers?: string[] } }).Properties.Layers ?? [];
-      expect(layers).toHaveLength(1);
-      expect(JSON.stringify(layers)).not.toContain("image-magick");
-    });
-
-    it("does not configure S3 upload notifications", () => {
-      const app = createTestApp();
-      const stack = new MediaStack(app, "TestStack", {
-        stackProps: {
-          environment: "dev",
-          branch: "",
-        },
-      });
-
-      const template = Template.fromStack(stack);
-      template.resourceCountIs("Custom::S3BucketNotifications", 0);
-    });
-
-    it("exposes the image processor function name", () => {
-      const app = createTestApp();
-      const stack = new MediaStack(app, "TestStack", {
-        stackProps: {
-          environment: "dev",
-          branch: "",
-        },
-      });
-
-      expect(stack.imageProcessorFunctionName).toBe("mv-bun-image-processor-dev");
-    });
+    const template = Template.fromStack(stack);
+    // Dev buckets keep the CDK auto-delete custom-resource Lambda; the
+    // Bun/image-processor function and its stack output must stay gone.
+    const lambdas = template.findResources("AWS::Lambda::Function");
+    for (const resource of Object.values(lambdas)) {
+      const description =
+        typeof resource.Properties?.Description === "string"
+          ? resource.Properties.Description
+          : "";
+      expect(description.toLowerCase()).not.toContain("image");
+      expect(description.toLowerCase()).not.toContain("processor");
+    }
+    expect(Object.prototype.hasOwnProperty.call(stack, "imageProcessorFunctionName")).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import de from "dayjs/locale/de";
 import weekday from "dayjs/plugin/weekday";
 import { CalendarDays, ChevronDown, Clock, Mail, User, Users } from "lucide-react";
 import { Fragment, useState } from "react";
-import type { Team } from "@/lib/db/types";
+import type { PublicTeam } from "@webapp/server/functions/teams";
 import { useLocations, useMembers } from "../hooks/dataQueries";
 import { ButtonLink } from "./CustomLink";
 import { useTeamContext } from "./context/HomeTeamContext";
@@ -14,7 +14,7 @@ import MapsLink from "./MapsLink";
 dayjs.locale(de);
 dayjs.extend(weekday);
 
-type TeamCardProps = Team & {
+type TeamCardProps = PublicTeam & {
   disableAccordion?: boolean;
 };
 

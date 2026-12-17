@@ -3,12 +3,9 @@ import * as Sentry from "@sentry/tanstackstart-react";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
-import type { AdminSessionUser } from "./server/functions/session-utils";
 
 export interface RouterContext {
   queryClient: QueryClient;
-  /** Session resolved by the root beforeLoad; null when unauthenticated. */
-  session: AdminSessionUser | null;
 }
 
 export function getRouter() {
@@ -23,7 +20,7 @@ export function getRouter() {
   });
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient, session: null },
+    context: { queryClient },
     defaultPreload: "intent",
     scrollRestoration: true,
   });
@@ -38,8 +35,6 @@ export function getRouter() {
 
   return router;
 }
-
-export const createRouter = getRouter;
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -14,8 +14,8 @@ vi.mock("../queries", () => ({
   getSamsClubByNameSlug: (slug: string) => mockGetSamsClubByNameSlug(slug),
 }));
 
-vi.mock("./teams.server", () => ({
-  handleListTeams: () => mockHandleListTeams(),
+vi.mock("@webapp/content", () => ({
+  getPublicTeams: () => mockHandleListTeams(),
 }));
 
 vi.mock("@/lib/db/repositories", async (importOriginal) => {
@@ -66,7 +66,7 @@ function mockDefaultTeamsAndClubs() {
     sportsclubUuid: "club-mv",
     nameSlug: "markgraefler-volleys",
   });
-  mockHandleListTeams.mockResolvedValue({
+  mockHandleListTeams.mockReturnValue({
     items: [{ id: "cms-1", sbvvTeamId: "team-current", slug: "herren1", name: "Herren 1" }],
   });
 }
@@ -148,7 +148,7 @@ describe("handleLoadMatchesIndexRouteData", () => {
       sportsclubUuid: "club-mv",
       nameSlug: "markgraefler-volleys",
     });
-    mockHandleListTeams.mockResolvedValue({
+    mockHandleListTeams.mockReturnValue({
       items: [{ id: "cms-1", sbvvTeamId: "team-current", slug: "herren1", name: "Herren 1" }],
     });
     mockListMatchesForTeam.mockResolvedValue([futureUndecided]);

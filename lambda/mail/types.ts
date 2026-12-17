@@ -9,11 +9,14 @@ export const MailForwardLambdaEnvironmentSchema = z.object({
   CDK_ENVIRONMENT: optionalEnvString,
   /** Branch name injected at deploy time for non-prod; absent in prod. */
   BRANCH_NAME: optionalEnvString,
-  /** DynamoDB content table (for member proxy email lookups). */
-  CONTENT_TABLE_NAME: requiredEnvString,
+  /**
+   * SSM parameter path prefix for private member emails
+   * (e.g. `/mv/prod/member-emails/` → `/mv/prod/member-emails/<slug>`).
+   */
+  MEMBER_EMAILS_SSM_PREFIX: requiredEnvString,
   /** Verified SES identity used as the forwarding From address. */
   FORWARD_FROM_EMAIL: requiredEnvString,
-  /** Recipient domain — used for group alias routing (e.g. "markgraefler-volleys.de"). */
+  /** Recipient domain — used for club alias routing (e.g. "markgraefler-volleys.de"). */
   RECIPIENT_DOMAIN: requiredEnvString,
 });
 

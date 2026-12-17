@@ -5,14 +5,14 @@ This file provides instructions specific to the `lambda/` directory, which conta
 ## Structure
 
 - `lambda/sams/` — SAMS provider consumer processor (`sams-provider-events.ts`) and shared SAMS types
-- `lambda/content/` — Lambdas for content management (ICS calendar, Bun image processing, S3 cleanup, sitemap)
+- `lambda/mail/` — SES inbound mail forwarding (git content + SSM private emails)
 - `lambda/social/` — Lambdas for social media integrations (Instagram feed sync to `mv-social-*` DynamoDB)
 - `lambda/utils/` — Shared Lambda utilities (console logger facade, Sentry error reporting)
 
 ## Key files to reference
 
 - `lambda/sams/sams-provider-events.ts` — SQS processor for provider projections
-- `lambda/content/image-processor.ts` — S3-triggered Bun.Image processor (`mv-bun-image-processor-*`)
+- `lambda/mail/mail-forward.ts` — inbound mail forwarder
 - `lambda/social/behold-sync.ts` — social media Lambda example
 
 ## Lambda conventions
@@ -27,7 +27,8 @@ This file provides instructions specific to the `lambda/` directory, which conta
 - Run all Lambda tests: `vp test`
 - Run a single test file: `vp test lambda/sams/sams-provider-events.test.ts`
 - Mock AWS SDK calls with `aws-sdk-client-mock` (see existing tests for patterns).
+- Mail-forward tests must use synthetic member names/emails only — never real private emails.
 
 ## CDK wiring
 
-Lambda functions are declared and wired up in the CDK stacks under `lib/` (e.g., `lib/sams-stack.ts`, `lib/social-media-stack.ts`). When adding a new Lambda, update the corresponding CDK stack as well.
+Lambda functions are declared and wired up in the CDK stacks under `lib/` (e.g., `lib/sams-stack.ts`, `lib/social-media-stack.ts`, `lib/mail-stack.ts`). When adding a new Lambda, update the corresponding CDK stack as well.

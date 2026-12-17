@@ -1,3 +1,8 @@
+/**
+ * SAMS entity queries against DynamoDB.
+ * Club content (teams/members/sponsors/locations) lives in `app/src/content/`.
+ */
+
 import {
   type ClubResponse,
   ClubResponseSchema,
@@ -7,39 +12,16 @@ import {
   TeamResponseSchema,
 } from "@/lambda/sams/types";
 import {
-  membersRepository,
   samsClubsRepository,
   samsRostersRepository,
   samsTeamsRepository,
 } from "@/lib/db/repositories";
-import type { Member, PaginationCursor } from "@/lib/db/types";
+import type { PaginationCursor } from "@/lib/db/types";
 
 type PaginatedResult<T> = {
   items: T[];
   lastEvaluatedKey?: PaginationCursor;
 };
-
-/**
- * Find an admin-eligible member by their private email (canonical auth identity).
- * Only returns members with Admin or Moderator role.
- */
-export async function getAdminMemberByPrivateEmail(privateEmail: string): Promise<Member | null> {
-  const member = await membersRepository.getByPrivateEmail(privateEmail);
-  if (!member || (member.authRole !== "Admin" && member.authRole !== "Moderator")) {
-    return null;
-  }
-  return member;
-}
-
-/**
- * Find a member by their proxy email alias.
- * Returns any member (not gated by role) — used to resolve proxy → privateEmail for OTP delivery.
- */
-export async function getMemberByProxyEmail(proxyEmail: string): Promise<Member | null> {
-  return membersRepository.getByProxyEmail(proxyEmail);
-}
-
-// ── SAMS entity queries (DynamoDB-Toolbox — single SAMS data table) ──────────
 
 export async function getAllSamsClubs(): Promise<PaginatedResult<ClubResponse>> {
   const items = await samsClubsRepository.listAll();

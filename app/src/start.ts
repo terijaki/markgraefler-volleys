@@ -9,11 +9,7 @@ import { publicHomeCacheControl } from "./lib/public-document-cache";
 const publicHomeCacheMiddleware = createMiddleware().server(async ({ next, request }) => {
   const result = await next();
   const url = new URL(request.url);
-  const cacheControl = publicHomeCacheControl(
-    request.method,
-    url.pathname,
-    request.headers.get("cookie"),
-  );
+  const cacheControl = publicHomeCacheControl(request.method, url.pathname);
   if (cacheControl) setResponseHeader("Cache-Control", cacheControl);
   return result;
 });

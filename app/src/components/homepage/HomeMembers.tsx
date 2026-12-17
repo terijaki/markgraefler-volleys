@@ -2,7 +2,6 @@ import type { PublicMember } from "@webapp/server/functions/members";
 import { Avatar, Box, Container, Group, Stack, Text } from "@mantine/core";
 import { User as IconAvatar } from "lucide-react";
 import { useMembers } from "../../hooks/dataQueries";
-import { useFileUrl } from "../../hooks/dataQueries";
 import SectionHeading from "../layout/SectionHeading";
 import ScrollAnchor from "./ScrollAnchor";
 
@@ -41,8 +40,7 @@ function MemberList({ members }: { members: PublicMember[] }) {
 }
 
 function CompactMemberItem({ member }: { member: PublicMember }) {
-  const { name, avatarS3Key, proxyEmail } = member;
-  const { data: avatarUrl } = useFileUrl(avatarS3Key);
+  const { name, avatarSrc, proxyEmail } = member;
 
   return (
     <Box
@@ -63,7 +61,7 @@ function CompactMemberItem({ member }: { member: PublicMember }) {
         }}
         wrap="nowrap"
       >
-        <Avatar src={avatarUrl} alt={name} size="sm" radius="xl">
+        <Avatar src={avatarSrc} alt={name} size="sm" radius="xl">
           <IconAvatar size={12} />
         </Avatar>
         <Text size="sm" fw={700} lineClamp={1} maw={220} c="mvInk.9">

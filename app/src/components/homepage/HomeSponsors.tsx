@@ -1,20 +1,8 @@
-import type { Sponsor } from "@lib/db/types";
-import {
-  Anchor,
-  Box,
-  Button,
-  Card,
-  Flex,
-  Group,
-  Image,
-  Loader,
-  Marquee,
-  Stack,
-  Text,
-} from "@mantine/core";
+import type { PublicSponsor } from "@webapp/server/functions/sponsors";
+import { Anchor, Box, Button, Card, Group, Image, Marquee, Stack, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { Club } from "@project.config";
-import { useFileUrl, useSponsors } from "../../hooks/dataQueries";
+import { useSponsors } from "../../hooks/dataQueries";
 import SectionHeading from "../layout/SectionHeading";
 
 export default function HomeSponsors({ showFallback }: { showFallback?: boolean }) {
@@ -30,7 +18,13 @@ export default function HomeSponsors({ showFallback }: { showFallback?: boolean 
   );
 }
 
-function Sponsors({ sponsors, showFallback }: { sponsors: Sponsor[]; showFallback?: boolean }) {
+function Sponsors({
+  sponsors,
+  showFallback,
+}: {
+  sponsors: PublicSponsor[];
+  showFallback?: boolean;
+}) {
   const isMobile = useMediaQuery("(max-width: 64em)");
   const isTablet = useMediaQuery("(max-width: 74em)");
   const shouldUseMarquee =
@@ -81,28 +75,17 @@ function Sponsors({ sponsors, showFallback }: { sponsors: Sponsor[]; showFallbac
   );
 }
 
-function SponsorCard({ sponsor, wide = false }: { sponsor: Sponsor; wide?: boolean }) {
-  const { name, description, logoS3Key, websiteUrl } = sponsor;
-  const { data: logoUrl, isLoading } = useFileUrl(logoS3Key);
+function SponsorCard({ sponsor, wide = false }: { sponsor: PublicSponsor; wide?: boolean }) {
+  const { name, description, logoSrc, websiteUrl } = sponsor;
   const cardWidth = wide ? 360 : 220;
 
   if (!name) return null;
 
-  if (isLoading) {
-    return (
-      <Stack w={cardWidth} maw="100%" miw={0} gap={6} align="center">
-        <Flex w="100%" mih={104} px="md" py="sm" align="center" justify="center">
-          <Loader color="mvPurple.6" />
-        </Flex>
-      </Stack>
-    );
-  }
-
   const visual = (
     <Card.Section withBorder mb="xs">
-      {logoUrl ? (
+      {logoSrc ? (
         <Image
-          src={logoUrl}
+          src={logoSrc}
           alt={`${name}`}
           style={{ width: "100%", height: "100%", maxHeight: "88px", objectFit: "contain" }}
         />

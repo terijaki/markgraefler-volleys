@@ -44,6 +44,16 @@ function findSesForwardStatement(template: Template): Record<string, unknown> | 
   });
 }
 
+function findSsmStatement(template: Template): Record<string, unknown> | undefined {
+  const statements = getPolicyStatements(template);
+
+  return statements.find((statement) => {
+    const action = statement.Action;
+    const actions = Array.isArray(action) ? action : [action];
+    return actions.includes("ssm:GetParametersByPath") || actions.includes("ssm:GetParameter");
+  });
+}
+
 describe("MailStack", () => {
   it("grants mail-forward Lambda both SES send permissions", () => {
     const app = createTestApp();
@@ -53,7 +63,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);
@@ -69,6 +78,26 @@ describe("MailStack", () => {
     });
   });
 
+  it("grants SSM read for member private emails and omits DynamoDB content table access", () => {
+    const app = createTestApp();
+    const stack = new MailStack(app, "TestMailStackSsm", {
+      env: testEnv,
+      stackProps: {
+        environment: "dev",
+        branch: "feature-x",
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    const ssmStatement = findSsmStatement(template);
+    expect(ssmStatement).toBeDefined();
+    expect(JSON.stringify(ssmStatement?.Resource)).toContain("parameter/mv/dev/member-emails/*");
+
+    const serialized = JSON.stringify(template.toJSON());
+    expect(serialized).not.toContain("AWS::DynamoDB::Table");
+    expect(serialized).not.toContain("CONTENT_TABLE_NAME");
+  });
+
   it("targets the dev SES identity in development", () => {
     const app = createTestApp();
     const stack = new MailStack(app, "TestMailStackDevIdentity", {
@@ -77,7 +106,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);
@@ -97,7 +125,6 @@ describe("MailStack", () => {
         environment: "prod",
         branch: "",
       },
-      contentTableName: "mv-content-prod",
     });
 
     const template = Template.fromStack(stack);
@@ -117,7 +144,6 @@ describe("MailStack", () => {
         environment: "dev",
         branch: "feature-x",
       },
-      contentTableName: "mv-content-dev-feature-x",
     });
 
     const template = Template.fromStack(stack);

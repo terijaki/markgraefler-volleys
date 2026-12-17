@@ -21,7 +21,6 @@ import {
 } from "../server/functions/sams";
 import { listSponsorsFn } from "../server/functions/sponsors";
 import { getTeamBySlugFn, listTeamsFn } from "../server/functions/teams";
-import { getFileUrlFn, getFileUrlsFn } from "../server/functions/upload";
 
 // ============================================================================
 // Teams
@@ -72,38 +71,6 @@ export const useLocations = () => {
   return useQuery({
     queryKey: ["locations"],
     queryFn: () => listLocationsFn(),
-  });
-};
-
-// ============================================================================
-// File / Upload URLs
-// ============================================================================
-
-export const useFileUrl = (s3Key?: string) => {
-  return useQuery({
-    queryKey: ["fileUrl", s3Key],
-    queryFn: () => {
-      if (!s3Key) {
-        throw new Error("s3Key is required");
-      }
-
-      return getFileUrlFn({ data: { s3Key } });
-    },
-    enabled: !!s3Key,
-  });
-};
-
-export const useFileUrls = (s3Keys?: string[]) => {
-  return useQuery({
-    queryKey: ["fileUrls", s3Keys],
-    queryFn: () => {
-      if (!s3Keys || s3Keys.length === 0) {
-        throw new Error("s3Keys are required");
-      }
-
-      return getFileUrlsFn({ data: { s3Keys } });
-    },
-    enabled: !!s3Keys && s3Keys.length > 0,
   });
 };
 

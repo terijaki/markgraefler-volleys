@@ -1,7 +1,7 @@
 import type { PublicMember } from "@webapp/server/functions/members";
 import { Avatar, Badge, Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { User as IconAvatar } from "lucide-react";
-import { useFileUrls, useMembers } from "../../hooks/dataQueries";
+import { useMembers } from "../../hooks/dataQueries";
 
 const trainerLabel = "Trainer:in";
 
@@ -28,19 +28,6 @@ export default function MembersDirectory() {
   );
   const displayMembers = [...uniqueMembers].sort(sortMembers);
 
-  const avatarS3Keys = Array.from(
-    new Set(
-      displayMembers
-        .map((member) => member.avatarS3Key)
-        .filter((avatarS3Key): avatarS3Key is string => Boolean(avatarS3Key)),
-    ),
-  );
-  const { data: avatarUrls } = useFileUrls(avatarS3Keys);
-
-  const avatarUrlByS3Key = new Map(
-    avatarS3Keys.map((avatarS3Key, index) => [avatarS3Key, avatarUrls?.[index]]),
-  );
-
   if (isLoading) {
     return (
       <Card withBorder radius="md" p="md">
@@ -61,7 +48,6 @@ export default function MembersDirectory() {
     <SimpleGrid cols={{ base: 1, md: 2, lg: 3 }} spacing="md">
       {displayMembers.map((member) => {
         const functions = getMemberFunctions(member);
-        const avatarUrl = member.avatarS3Key ? avatarUrlByS3Key.get(member.avatarS3Key) : undefined;
 
         return (
           <Card
@@ -77,7 +63,7 @@ export default function MembersDirectory() {
               style={{ width: 80, alignSelf: "stretch", display: "flex", flexShrink: 0 }}
             >
               <Avatar
-                src={avatarUrl}
+                src={member.avatarSrc}
                 alt={member.name}
                 radius={0}
                 style={{ width: "100%", height: "100%" }}

@@ -1,5 +1,7 @@
 /**
- * CDK Stack for Media Storage (S3) and CloudFront Distribution
+ * CDK Stack for Media Storage (S3) and CloudFront Distribution.
+ * Used for SAMS club logos (`sams-logos/`). Content images are build-time
+ * static assets served from the webapp, not this bucket.
  */
 
 import * as cdk from "aws-cdk-lib";
@@ -12,8 +14,6 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import type { Construct } from "constructs";
 import { Club } from "@/project.config";
 import { computeResourceBranchSuffix } from "@utils/cdk-naming";
-import { buildLambdaFunctionName } from "./construct/mv-nodejs-function";
-import { MvBunFunction } from "./construct/mv-bun-function";
 
 /**
  * Compute the canonical media S3 bucket name for a given environment and branch.
@@ -39,8 +39,6 @@ export class MediaStack extends cdk.Stack {
   public readonly cloudFrontUrl: string;
   /** Stable plain-string bucket name — safe to pass cross-stack without creating CloudFormation exports. */
   public readonly bucketName: string;
-  /** Plain-string processor function name for cross-stack invoke grants. */
-  public readonly imageProcessorFunctionName: string;
 
   constructor(scope: Construct, id: string, props?: MediaStackProps) {
     super(scope, id, props);
@@ -53,7 +51,7 @@ export class MediaStack extends cdk.Stack {
     const baseDomain = isProd ? Club.domain : `new.${Club.domain}`;
     const mediaDomain = `${envPrefix}media.${baseDomain}`;
 
-    // S3 Bucket for media storage
+    // S3 Bucket for media storage (SAMS logos)
     this.bucketName = computeMediaBucketName(environment, branch);
     this.bucket = new s3.Bucket(this, "MediaBucket", {
       bucketName: this.bucketName,
@@ -61,7 +59,7 @@ export class MediaStack extends cdk.Stack {
       cors: [
         {
           allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.POST],
-          allowedOrigins: ["*"], // For presigned upload URLs
+          allowedOrigins: ["*"],
           allowedHeaders: ["*"],
           maxAge: 3000,
         },
@@ -73,11 +71,9 @@ export class MediaStack extends cdk.Stack {
       ],
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       removalPolicy: isProd ? cdk.RemovalPolicy.RETAIN : cdk.RemovalPolicy.DESTROY,
-      autoDeleteObjects: !isProd, // Auto-delete objects on stack deletion in dev
+      autoDeleteObjects: !isProd,
     });
 
-    // CloudFront Distribution with OAC for public read access
-    // Dev environment uses shorter cache TTL for faster iteration
     const cachePolicy = isProd
       ? cloudfront.CachePolicy.CACHING_OPTIMIZED
       : new cloudfront.CachePolicy(this, "DevCachePolicy", {
@@ -96,7 +92,7 @@ export class MediaStack extends cdk.Stack {
         cachePolicy,
         compress: true,
       },
-      priceClass: cloudfront.PriceClass.PRICE_CLASS_100, // Use only North America and Europe
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       comment: isProd ? "MV Media Distribution (Prod)" : "MV Media Distribution (Dev)",
       ...(props?.cloudFrontCertificate && props?.hostedZone
         ? {
@@ -106,7 +102,6 @@ export class MediaStack extends cdk.Stack {
         : {}),
     });
 
-    // Create A record for media subdomain if hosted zone provided
     if (props?.hostedZone && props?.cloudFrontCertificate) {
       new route53.ARecord(this, "MediaARecord", {
         zone: props.hostedZone,
@@ -120,22 +115,5 @@ export class MediaStack extends cdk.Stack {
     } else {
       this.cloudFrontUrl = `https://${this.distribution.distributionDomainName}`;
     }
-
-    // === Image Processing Lambda (Bun.Image on custom runtime) ===
-    const imageProcessorFunction = new MvBunFunction(this, "BunImageProcessor", {
-      namespace: "media",
-      name: "bun-image-processor",
-      entry: "lambda/content/image-processor.ts",
-      timeout: cdk.Duration.minutes(5),
-      environment: {
-        CDK_ENVIRONMENT: environment,
-      },
-    }).lambdaFunction;
-
-    // Grant Lambda permission to read/write to S3 bucket
-    this.bucket.grantRead(imageProcessorFunction);
-    this.bucket.grantWrite(imageProcessorFunction);
-
-    this.imageProcessorFunctionName = buildLambdaFunctionName("bun-image-processor");
   }
 }
