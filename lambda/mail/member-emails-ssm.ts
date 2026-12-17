@@ -29,17 +29,23 @@ function parameterNameToSlug(parameterName: string, prefix: string): string | nu
   return slug.length > 0 ? slug : null;
 }
 
+function normalizeSsmPath(prefix: string): string {
+  const stripped = prefix.replace(/\/+$/, "");
+  return stripped.length > 0 ? stripped : prefix;
+}
+
 export async function fetchMemberEmailsBySlug(
   ssm: SSMClient,
   prefix: string,
 ): Promise<Map<string, string>> {
   const emailsBySlug = new Map<string, string>();
   let nextToken: string | undefined;
+  const path = normalizeSsmPath(prefix);
 
   do {
     const response: GetParametersByPathCommandOutput = await ssm.send(
       new GetParametersByPathCommand({
-        Path: prefix,
+        Path: path,
         Recursive: false,
         WithDecryption: true,
         NextToken: nextToken,

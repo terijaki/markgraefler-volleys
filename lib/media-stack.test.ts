@@ -254,9 +254,7 @@ describe("MediaStack", () => {
     const lambdas = template.findResources("AWS::Lambda::Function");
     for (const resource of Object.values(lambdas)) {
       const description =
-        typeof resource.Properties?.Description === "string"
-          ? resource.Properties.Description
-          : "";
+        typeof resource.Properties?.Description === "string" ? resource.Properties.Description : "";
       expect(description.toLowerCase()).not.toContain("image");
       expect(description.toLowerCase()).not.toContain("processor");
     }

@@ -85,17 +85,39 @@ export class MailStack extends cdk.Stack {
     // Grant S3 read access for retrieving raw MIME email objects
     inboundBucket.grantRead(mailForward);
 
-    // Grant SSM read for private member emails (path + pagination)
-    const memberEmailsParamArn = cdk.Stack.of(this).formatArn({
+    // Grant SSM read for private member emails. GetParametersByPath is
+    // authorized against the requested path, not each returned child, so
+    // allow both the path itself and every parameter under it.
+    const memberEmailsPath = `mv/${environment}/member-emails`;
+    const memberEmailsPathArn = cdk.Stack.of(this).formatArn({
       service: "ssm",
       resource: "parameter",
-      resourceName: `mv/${environment}/member-emails/*`,
+      resourceName: memberEmailsPath,
+      arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
+    });
+    const memberEmailsChildrenArn = cdk.Stack.of(this).formatArn({
+      service: "ssm",
+      resource: "parameter",
+      resourceName: `${memberEmailsPath}/*`,
       arnFormat: cdk.ArnFormat.SLASH_RESOURCE_NAME,
     });
     mailForward.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["ssm:GetParametersByPath", "ssm:GetParameter"],
-        resources: [memberEmailsParamArn],
+        resources: [memberEmailsPathArn, memberEmailsChildrenArn],
+      }),
+    );
+
+    // SecureString parameters decrypt through SSM; scope kms:Decrypt to that hop.
+    mailForward.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["kms:Decrypt"],
+        resources: [`arn:aws:kms:${cdk.Stack.of(this).region}:${cdk.Stack.of(this).account}:key/*`],
+        conditions: {
+          StringEquals: {
+            "kms:ViaService": `ssm.${cdk.Stack.of(this).region}.amazonaws.com`,
+          },
+        },
       }),
     );
 
