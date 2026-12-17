@@ -21,7 +21,8 @@ jobs:
           script: |
             // Keep identical to AGENTS.md and .cursor/rules/pr-merge-gate.mdc
             const CRITICAL_PATH_GLOBS = [
-              "app/src/content/**",
+              "app/src/content/members.ts",
+              "app/src/content/proxy-email.ts",
               "app/src/server/functions/members*",
               "lambda/mail/**",
               "lib/mail-*.ts",

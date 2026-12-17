@@ -67,7 +67,8 @@ Risk tiers:
 
 Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate.mdc` and `.github/workflows/critical-path-label.yml`):
 
-- `app/src/content/**` — git-managed public club content (members, teams, sponsors, locations)
+- `app/src/content/members.ts` — member slugs / personal data used for mail routing
+- `app/src/content/proxy-email.ts` — public proxy email derivation for members
 - `app/src/server/functions/members*` — public member listing / trainers
 - `lambda/mail/**` — inbound mail forwarder (resolves personal proxy emails via content + SSM)
 - `lib/mail-*.ts` — mail stacks and env (personal email delivery infra)
