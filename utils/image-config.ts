@@ -34,7 +34,7 @@ export type ImageVariantKey = keyof typeof IMAGE_VARIANTS;
 /**  Get all image sizes including thumbnail, mobile, and desktop */
 export const getImageSizes = (): readonly ImageSize[] => IMAGE_SIZES;
 
-/** Build srcSet string from base URL and variant URLs. Example: "`url-480w.jpg 480w, url-800w.jpg 800w, url-1200w.jpg 1200w`" */
+/** Build srcSet string from base URL and variant URLs. Example: "`url-480w.webp 480w, url-800w.webp 800w, url-1200w.webp 1200w`" */
 export const buildSrcSet = (variants: Record<ImageVariantKey, string>): string => {
   return `
 		${variants.sm} 480w,
