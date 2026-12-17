@@ -24,10 +24,22 @@ function isExpired(expiresAt: string | undefined, now: Date): boolean {
   return expiry.getTime() <= now.getTime();
 }
 
+/** Active sponsors only — excludes entries whose `expiresAt` is at or before `now`. */
+export function selectActiveSponsors<T extends { expiresAt?: string }>(
+  items: readonly T[],
+  now: Date,
+): T[] {
+  return items.filter((sponsor) => !isExpired(sponsor.expiresAt, now));
+}
+
 export function listSponsors(now: Date = new Date()): Sponsor[] {
-  return (Object.keys(sponsors) as SponsorSlug[])
-    .map((slug) => ({ slug, ...asSponsorRecord(slug) }))
-    .filter((sponsor) => !isExpired(sponsor.expiresAt, now));
+  return selectActiveSponsors(
+    (Object.keys(sponsors) as SponsorSlug[]).map((slug) => ({
+      slug,
+      ...asSponsorRecord(slug),
+    })),
+    now,
+  );
 }
 
 export function getSponsor(slug: string): Sponsor | null {
