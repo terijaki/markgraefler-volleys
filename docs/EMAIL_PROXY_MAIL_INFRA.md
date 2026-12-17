@@ -40,7 +40,7 @@ vpr cdk:deploy:mail-infra
 # 2. Deploy branch mail processing (if not already deployed)
 vpr cdk:deploy:all
 
-# 3. Verify end-to-end (inbound alias forward, OTP send in dev)
+# 3. Verify end-to-end (inbound alias forward)
 ```
 
 If deploy fails on `ResourceExistenceCheck`, remove the conflicting manual SES/DNS/inbound resources in the AWS Console, then retry deploy.
@@ -67,8 +67,8 @@ vpr cdk:deploy:mail-infra:prod
 vpr cdk:deploy:prod
 
 # Verify:
-# - OTP send from admin login
 # - Inbound proxy alias forward (e.g. trainer@, individual alias)
+# - Private destinations resolve from SSM `/mv/<env>/member-emails/<slug>`
 # - DKIM/DMARC/MX DNS records
 
 # Re-enable MailStack EventBridge rule
