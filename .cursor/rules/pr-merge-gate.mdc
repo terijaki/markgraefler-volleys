@@ -17,7 +17,8 @@ Risk tiers: **Low** (two-way, small blast) — Engineering may merge after green
 
 Critical-path globs (identical to `AGENTS.md` and `.github/workflows/critical-path-label.yml`):
 
-- `app/src/content/**`
+- `app/src/content/members.ts`
+- `app/src/content/proxy-email.ts`
 - `app/src/server/functions/members*`
 - `lambda/mail/**`
 - `lib/mail-*.ts`
