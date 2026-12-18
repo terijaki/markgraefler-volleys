@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import CardTitle from "@webapp/components/CardTitle";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
 import Matches from "@webapp/components/Matches";
-import { loadMatchesIndexRouteDataFn } from "@webapp/server/functions/sams";
+import { buildHomeSportsEventScripts, buildPageHead } from "@webapp/lib/seo";
+import { listSamsTeamsFn, loadMatchesIndexRouteDataFn } from "@webapp/server/functions/sams";
 import { getWebcalLinkFn } from "@webapp/server/functions/webcal";
 import dayjs from "dayjs";
 import { CalendarDays, Megaphone as IconSubscribe } from "lucide-react";
@@ -16,14 +17,27 @@ export const Route = createFileRoute("/_layout/matches/")({
    * `loadMatchesIndexRouteDataFn` reads match projections from DynamoDB during SSR.
    */
   loader: async () => {
-    const [pageData, webcalLink] = await Promise.all([
+    const [pageData, webcalLink, samsTeamsResult] = await Promise.all([
       loadMatchesIndexRouteDataFn(),
       getWebcalLinkFn({ data: { path: "/ics/all.ics" } }),
+      listSamsTeamsFn(),
     ]);
     return {
       matches: pageData.matches,
       webcalLink,
+      samsTeams: samsTeamsResult.teams,
     };
+  },
+  head: ({ loaderData }) => {
+    const data = loaderData ?? { matches: undefined, samsTeams: [] };
+    const eventScripts = buildHomeSportsEventScripts(data.matches?.matches, data.samsTeams);
+    return buildPageHead({
+      title: "Spielplan",
+      description:
+        "Ligaspielplan der Markgräfler Volleys — kommende Spiele, Ergebnisse und Vereinskalender zum Abonnieren.",
+      pathname: "/matches",
+      scripts: eventScripts.length > 0 ? eventScripts : undefined,
+    });
   },
   component: RouteComponent,
 });

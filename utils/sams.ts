@@ -8,7 +8,7 @@ type ClubLike = {
   sportsclubUuid?: NullableString;
 };
 
-type TeamLike = {
+export type TeamLike = {
   uuid?: NullableString;
   sportsclubUuid?: NullableString;
 };

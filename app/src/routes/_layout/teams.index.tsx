@@ -3,9 +3,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import HomeTeamGrid from "@webapp/components/homepage/HomeTeamGrid";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
+import { buildPageHead } from "@webapp/lib/seo";
 import { listTeamsFn } from "@webapp/server/functions/teams";
 
 export const Route = createFileRoute("/_layout/teams/")({
+  head: () =>
+    buildPageHead({
+      title: "Mannschaften",
+      description:
+        "Alle Mannschaften der Markgräfler Volleys Spielgemeinschaft — Trainingszeiten, Trainer und Probetraining.",
+      pathname: "/teams",
+    }),
   loader: async () => {
     const data = await listTeamsFn();
     return { teams: data.items };

@@ -5,10 +5,18 @@ import CardTitle from "@webapp/components/CardTitle";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
 import Matches from "@webapp/components/Matches";
 import RankingTable from "@webapp/components/RankingTable";
+import { buildPageHead } from "@webapp/lib/seo";
 import { loadTabelleRouteDataFn } from "@webapp/server/functions/sams";
 import { numToWordDe } from "@webapp/utils/numToWordDe";
 
 export const Route = createFileRoute("/_layout/tabelle")({
+  head: () =>
+    buildPageHead({
+      title: "Tabellen",
+      description:
+        "Aktuelle Ligatabellen und letzte Ergebnisse der Markgräfler Volleys Mannschaften.",
+      pathname: "/tabelle",
+    }),
   /**
    * LOADING STRATEGY — public route uses loader data only (no client refetch for SAMS tables/matches).
    * `loadTabelleRouteDataFn` reads ranking and match projections from DynamoDB during SSR.
