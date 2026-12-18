@@ -2,13 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Radio } from "lucide-react";
 import HomeLiveTicker from "@webapp/components/homepage/HomeLiveTicker";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
+import { seedLiveTickerQueries } from "@webapp/lib/live-ticker-query-seed";
 import { tryListSamsTeamsForRoute } from "@webapp/lib/sams-loader-fallback";
 import { buildPageHead } from "@webapp/lib/seo";
 import { getSamsTickerFn } from "@webapp/server/functions/sams";
 import { useHomeLiveTickerData } from "@webapp/hooks/useHomeLiveTicker";
 
 export const Route = createFileRoute("/_layout/live")({
-  loader: async () => {
+  loader: async ({ context }) => {
     const [ticker, samsTeamsResult] = await Promise.all([
       getSamsTickerFn().catch((error) => {
         console.warn("SAMS live ticker unavailable for route loader", {
@@ -18,11 +19,13 @@ export const Route = createFileRoute("/_layout/live")({
       }),
       tryListSamsTeamsForRoute(),
     ]);
-    return {
+    const updatedAt = Date.now();
+    seedLiveTickerQueries(context.queryClient, {
       ticker,
       samsTeams: samsTeamsResult,
-      seededAt: Date.now(),
-    };
+      updatedAt,
+    });
+    return {};
   },
   head: () =>
     buildPageHead({
@@ -34,12 +37,7 @@ export const Route = createFileRoute("/_layout/live")({
 });
 
 function RouteComponent() {
-  const { ticker, samsTeams, seededAt } = Route.useLoaderData();
-  const { ourMatches, hasOpenMatches } = useHomeLiveTickerData({
-    initialTicker: ticker,
-    initialSamsTeams: samsTeams,
-    initialDataUpdatedAt: seededAt,
-  });
+  const { ourMatches, hasOpenMatches } = useHomeLiveTickerData();
 
   return (
     <PageWithHeading

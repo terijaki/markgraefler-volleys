@@ -71,37 +71,73 @@ export const Route = createFileRoute("/_layout/teams/$slug")({
         team,
         samsTeam: undefined,
         rankings: undefined,
+        rankingsLoadFailed: false,
         matches: undefined,
+        matchesLoadFailed: false,
         webcalLink,
         members: membersResult.items,
         locations: locationsResult.items,
         roster: undefined,
+        rosterLoadFailed: false,
       };
     }
 
-    const [rankings, matches, roster] = await Promise.all([
-      samsTeam.leagueUuid
-        ? loadSamsRankingsProjectionFn({ data: { leagueUuids: [samsTeam.leagueUuid] } }).catch(
-            () => undefined,
-          )
-        : Promise.resolve(undefined),
-      loadSamsMatchesProjectionFn({
+    let rankings: Awaited<ReturnType<typeof loadSamsRankingsProjectionFn>> | undefined;
+    let rankingsLoadFailed = false;
+    let matches: LeagueMatchesResponse | undefined;
+    let matchesLoadFailed = false;
+    let roster: RosterResponse | undefined;
+    let rosterLoadFailed = false;
+
+    if (samsTeam.leagueUuid) {
+      try {
+        rankings = await loadSamsRankingsProjectionFn({
+          data: { leagueUuids: [samsTeam.leagueUuid] },
+        });
+      } catch (error) {
+        console.warn("SAMS rankings unavailable for team page", {
+          slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        rankingsLoadFailed = true;
+      }
+    }
+
+    try {
+      const loaded = await loadSamsMatchesProjectionFn({
         data: { team: samsTeam.uuid, season: samsTeam.seasonUuid },
-      })
-        .then((m) => m ?? undefined)
-        .catch(() => undefined),
-      getSamsRosterByTeamUuidFn({ data: samsTeam.uuid }).catch(() => undefined),
-    ]);
+      });
+      matches = loaded ?? undefined;
+    } catch (error) {
+      console.warn("SAMS matches unavailable for team page", {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      matchesLoadFailed = true;
+    }
+
+    try {
+      roster = (await getSamsRosterByTeamUuidFn({ data: samsTeam.uuid })) ?? undefined;
+    } catch (error) {
+      console.warn("SAMS roster unavailable for team page", {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      rosterLoadFailed = true;
+    }
 
     return {
       team,
       samsTeam,
       rankings,
+      rankingsLoadFailed,
       matches,
+      matchesLoadFailed,
       webcalLink,
       members: membersResult.items,
       locations: locationsResult.items,
       roster,
+      rosterLoadFailed,
     };
   },
   head: ({ loaderData }) => {
@@ -124,34 +160,55 @@ export const Route = createFileRoute("/_layout/teams/$slug")({
   component: RouteComponent,
 });
 
+function TeamSamsSectionUnavailable({ title }: { title: string }) {
+  return (
+    <Card>
+      <CardTitle>{title}</CardTitle>
+      <Text c="dimmed">Diese Angaben konnten derzeit nicht geladen werden.</Text>
+    </Card>
+  );
+}
+
 function RouteComponent() {
   const loaderData = Route.useLoaderData();
-  const { team, members, locations, roster } = loaderData;
+  const { team, members, locations, roster, rosterLoadFailed } = loaderData;
 
   return (
     <PageWithHeading title={team.name} subtitle={team.league || undefined} icon={Users}>
       <Stack>
         <TeamSchedule team={team} locations={locations} />
         <TeamTrainers team={team} members={members} />
-        <TeamRoster roster={roster ?? undefined} team={team} members={members} />
+        <TeamRoster
+          roster={roster ?? undefined}
+          rosterLoadFailed={rosterLoadFailed}
+          team={team}
+          members={members}
+        />
         <Suspense fallback={<CenteredLoader text="Lade Fotos..." />}>
           <TeamPictures team={team} />
         </Suspense>
         <Suspense fallback={<CenteredLoader text="Lade Tabelle..." />}>
-          {loaderData.samsTeam?.leagueUuid && (
-            <RankingTable
-              leagueUuid={loaderData.samsTeam.leagueUuid}
-              initialData={loaderData.rankings?.[0]}
-              currentTeamId={loaderData.samsTeam.uuid}
-              loaderOnly
-            />
-          )}
+          {loaderData.samsTeam?.leagueUuid &&
+            (loaderData.rankingsLoadFailed ? (
+              <TeamSamsSectionUnavailable title="Tabelle" />
+            ) : (
+              <RankingTable
+                leagueUuid={loaderData.samsTeam.leagueUuid}
+                initialData={loaderData.rankings?.[0]}
+                currentTeamId={loaderData.samsTeam.uuid}
+                loaderOnly
+              />
+            ))}
         </Suspense>
         <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
           <TeamCalendar loaderSamsTeam={loaderData.samsTeam} webcalLink={loaderData.webcalLink} />
         </Suspense>
         <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
-          <TeamMatches loaderSamsTeam={loaderData.samsTeam} loaderMatches={loaderData.matches} />
+          <TeamMatches
+            loaderSamsTeam={loaderData.samsTeam}
+            loaderMatches={loaderData.matches}
+            matchesLoadFailed={loaderData.matchesLoadFailed}
+          />
         </Suspense>
         <Center>
           <Button component={Link} to="/#mannschaften">
@@ -191,13 +248,19 @@ function TeamCalendar({
 function TeamMatches({
   loaderSamsTeam,
   loaderMatches,
+  matchesLoadFailed,
 }: {
   loaderSamsTeam: ReturnType<typeof Route.useLoaderData>["samsTeam"];
   loaderMatches?: LeagueMatchesResponse;
+  matchesLoadFailed?: boolean;
 }) {
   const matches = loaderMatches;
   const currentMonth = dayjs().month() + 1;
   const isOffSeason = currentMonth >= 5 && currentMonth <= 9;
+
+  if (matchesLoadFailed) {
+    return <TeamSamsSectionUnavailable title="Spielplan" />;
+  }
 
   if (!loaderSamsTeam || !matches) {
     return (
@@ -419,10 +482,12 @@ function JerseyNumber({ number }: { number?: number }) {
 
 function TeamRoster({
   roster,
+  rosterLoadFailed,
   team,
   members,
 }: {
   roster?: RosterResponse;
+  rosterLoadFailed?: boolean;
   team: PublicTeam;
   members: PublicMember[];
 }) {
@@ -438,6 +503,10 @@ function TeamRoster({
     () => (roster ? dedupeSamsRosterOfficials(roster.officials, { cmsTrainerNames }) : []),
     [cmsTrainerNames, roster],
   );
+
+  if (rosterLoadFailed) {
+    return <TeamSamsSectionUnavailable title="Kader" />;
+  }
 
   if (!roster) return null;
 

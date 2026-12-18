@@ -4,7 +4,8 @@ import CardTitle from "@webapp/components/CardTitle";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
 import Matches from "@webapp/components/Matches";
 import { buildHomeSportsEventScripts, buildPageHead } from "@webapp/lib/seo";
-import { listSamsTeamsFn, loadMatchesIndexRouteDataFn } from "@webapp/server/functions/sams";
+import { tryListSamsTeamsForRoute } from "@webapp/lib/sams-loader-fallback";
+import { loadMatchesIndexRouteDataFn } from "@webapp/server/functions/sams";
 import { getWebcalLinkFn } from "@webapp/server/functions/webcal";
 import dayjs from "dayjs";
 import { CalendarDays, Megaphone as IconSubscribe } from "lucide-react";
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/_layout/matches/")({
     const [pageData, webcalLink, samsTeamsResult] = await Promise.all([
       loadMatchesIndexRouteDataFn(),
       getWebcalLinkFn({ data: { path: "/ics/all.ics" } }),
-      listSamsTeamsFn(),
+      tryListSamsTeamsForRoute(),
     ]);
     return {
       matches: pageData.matches,
