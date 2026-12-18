@@ -11,11 +11,7 @@ describe("seedLiveTickerQueries", () => {
     };
     const samsTeams = { teams: [], items: [], lastEvaluatedKey: undefined };
 
-    seedLiveTickerQueries(queryClient, {
-      ticker,
-      samsTeams,
-      updatedAt: 1_700_000_000_000,
-    });
+    seedLiveTickerQueries(queryClient, { ticker, samsTeams });
 
     expect(queryClient.getQueryData(["samsLiveTicker"])).toEqual(ticker);
     expect(queryClient.getQueryData(["samsTeams"])).toEqual(samsTeams);

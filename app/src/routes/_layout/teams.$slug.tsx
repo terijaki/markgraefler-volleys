@@ -14,7 +14,6 @@ import {
 } from "@mantine/core";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import CardTitle from "@webapp/components/CardTitle";
-import CenteredLoader from "@webapp/components/CenteredLoader";
 import ImageGallery from "@webapp/components/ImageGallery";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
 import MapsLink from "@webapp/components/MapsLink";
@@ -24,12 +23,13 @@ import dayjs from "dayjs";
 import de from "dayjs/locale/de";
 import weekday from "dayjs/plugin/weekday";
 import { Megaphone as IconSubscribe, Users } from "lucide-react";
-import { Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import type { PublicLocation } from "@webapp/content";
 import type { PublicMember } from "@webapp/server/functions/members";
 import type { PublicTeam } from "@webapp/server/functions/teams";
 import { tryListSamsTeamsForRoute } from "@webapp/lib/sams-loader-fallback";
 import { buildHomeSportsEventScripts, buildPageHead } from "@webapp/lib/seo";
+import { resolveTeamRankingSection } from "@webapp/lib/team-page-ranking";
 import {
   getSamsRosterByTeamUuidFn,
   loadSamsMatchesProjectionFn,
@@ -172,6 +172,11 @@ function TeamSamsSectionUnavailable({ title }: { title: string }) {
 function RouteComponent() {
   const loaderData = Route.useLoaderData();
   const { team, members, locations, roster, rosterLoadFailed } = loaderData;
+  const rankingSection = resolveTeamRankingSection({
+    leagueUuid: loaderData.samsTeam?.leagueUuid,
+    rankingsLoadFailed: loaderData.rankingsLoadFailed,
+    ranking: loaderData.rankings?.[0],
+  });
 
   return (
     <PageWithHeading title={team.name} subtitle={team.league || undefined} icon={Users}>
@@ -184,32 +189,22 @@ function RouteComponent() {
           team={team}
           members={members}
         />
-        <Suspense fallback={<CenteredLoader text="Lade Fotos..." />}>
-          <TeamPictures team={team} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Tabelle..." />}>
-          {loaderData.samsTeam?.leagueUuid &&
-            (loaderData.rankingsLoadFailed ? (
-              <TeamSamsSectionUnavailable title="Tabelle" />
-            ) : (
-              <RankingTable
-                leagueUuid={loaderData.samsTeam.leagueUuid}
-                initialData={loaderData.rankings?.[0]}
-                currentTeamId={loaderData.samsTeam.uuid}
-                loaderOnly
-              />
-            ))}
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
-          <TeamCalendar loaderSamsTeam={loaderData.samsTeam} webcalLink={loaderData.webcalLink} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
-          <TeamMatches
-            loaderSamsTeam={loaderData.samsTeam}
-            loaderMatches={loaderData.matches}
-            matchesLoadFailed={loaderData.matchesLoadFailed}
+        <TeamPictures team={team} />
+        {rankingSection === "unavailable" && <TeamSamsSectionUnavailable title="Tabelle" />}
+        {rankingSection === "table" && loaderData.samsTeam && (
+          <RankingTable
+            leagueUuid={loaderData.samsTeam.leagueUuid}
+            initialData={loaderData.rankings?.[0]}
+            currentTeamId={loaderData.samsTeam.uuid}
+            loaderOnly
           />
-        </Suspense>
+        )}
+        <TeamCalendar loaderSamsTeam={loaderData.samsTeam} webcalLink={loaderData.webcalLink} />
+        <TeamMatches
+          loaderSamsTeam={loaderData.samsTeam}
+          loaderMatches={loaderData.matches}
+          matchesLoadFailed={loaderData.matchesLoadFailed}
+        />
         <Center>
           <Button component={Link} to="/#mannschaften">
             zu den anderen Mannschaften

@@ -19,11 +19,9 @@ export const Route = createFileRoute("/_layout/live")({
       }),
       tryListSamsTeamsForRoute(),
     ]);
-    const updatedAt = Date.now();
     seedLiveTickerQueries(context.queryClient, {
       ticker,
       samsTeams: samsTeamsResult,
-      updatedAt,
     });
     return {};
   },

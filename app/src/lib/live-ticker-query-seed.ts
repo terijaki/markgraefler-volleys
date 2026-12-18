@@ -8,7 +8,6 @@ export function seedLiveTickerQueries(
   args: {
     ticker?: LiveTickerResponse;
     samsTeams: SamsTeamsQueryData;
-    updatedAt: number;
   },
 ) {
   queryClient.setQueryData(["samsTeams"], args.samsTeams);
