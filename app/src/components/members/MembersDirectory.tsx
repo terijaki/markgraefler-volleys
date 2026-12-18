@@ -1,7 +1,6 @@
 import type { PublicMember } from "@webapp/server/functions/members";
 import { Avatar, Badge, Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { User as IconAvatar } from "lucide-react";
-import { useMembers } from "../../hooks/dataQueries";
 
 const trainerLabel = "Trainer:in";
 
@@ -18,23 +17,16 @@ function sortMembers(a: PublicMember, b: PublicMember): number {
   return a.name.localeCompare(b.name, "de");
 }
 
-export default function MembersDirectory() {
-  const { data, isLoading } = useMembers();
-  const members = data?.items || [];
+type MembersDirectoryProps = {
+  members: PublicMember[];
+};
 
+export default function MembersDirectory({ members }: MembersDirectoryProps) {
   const relevantMembers = members.filter((member) => member.isTrainer || member.roleTitle);
   const uniqueMembers = Array.from(
     new Map(relevantMembers.map((member) => [member.id, member])).values(),
   );
   const displayMembers = [...uniqueMembers].sort(sortMembers);
-
-  if (isLoading) {
-    return (
-      <Card withBorder radius="md" p="md">
-        <Text c="dimmed">Mitglieder werden geladen...</Text>
-      </Card>
-    );
-  }
 
   if (displayMembers.length === 0) {
     return (

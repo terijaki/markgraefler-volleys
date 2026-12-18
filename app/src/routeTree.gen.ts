@@ -10,6 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LayoutRouteImport } from './routes/_layout'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutBrandRouteImport } from './routes/_layout/brand'
 import { Route as LayoutDatenschutzRouteImport } from './routes/_layout/datenschutz'
@@ -26,6 +29,21 @@ import { Route as LayoutTeamsSlugRouteImport } from './routes/_layout/teams.$slu
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
@@ -96,6 +114,9 @@ const LayoutTeamsSlugRoute = LayoutTeamsSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/brand': typeof LayoutBrandRoute
   '/datenschutz': typeof LayoutDatenschutzRoute
   '/impressum': typeof LayoutImpressumRoute
@@ -110,6 +131,9 @@ export interface FileRoutesByFullPath {
   '/teams/': typeof LayoutTeamsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/brand': typeof LayoutBrandRoute
   '/datenschutz': typeof LayoutDatenschutzRoute
   '/impressum': typeof LayoutImpressumRoute
@@ -125,6 +149,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
+  '/llms.txt': typeof LlmsDottxtRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_layout/brand': typeof LayoutBrandRoute
   '/_layout/datenschutz': typeof LayoutDatenschutzRoute
   '/_layout/impressum': typeof LayoutImpressumRoute
@@ -143,6 +170,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/llms.txt'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/brand'
     | '/datenschutz'
     | '/impressum'
@@ -157,6 +187,9 @@ export interface FileRouteTypes {
     | '/teams/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/llms.txt'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/brand'
     | '/datenschutz'
     | '/impressum'
@@ -171,6 +204,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_layout'
+    | '/llms.txt'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/_layout/brand'
     | '/_layout/datenschutz'
     | '/_layout/impressum'
@@ -188,6 +224,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   LayoutRoute: typeof LayoutRouteWithChildren
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   IcsTeamSlugRoute: typeof IcsTeamSlugRoute
 }
 
@@ -198,6 +237,27 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof LayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_layout/': {
@@ -349,6 +409,9 @@ const LayoutRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   LayoutRoute: LayoutRouteWithChildren,
+  LlmsDottxtRoute: LlmsDottxtRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   IcsTeamSlugRoute: IcsTeamSlugRoute,
 }
 export const routeTree = rootRouteImport

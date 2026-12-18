@@ -12,10 +12,8 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import CardTitle from "@webapp/components/CardTitle";
-import CenteredLoader from "@webapp/components/CenteredLoader";
-import EntityNotFound from "@webapp/components/EntityNotFound";
 import ImageGallery from "@webapp/components/ImageGallery";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
 import MapsLink from "@webapp/components/MapsLink";
@@ -25,22 +23,23 @@ import dayjs from "dayjs";
 import de from "dayjs/locale/de";
 import weekday from "dayjs/plugin/weekday";
 import { Megaphone as IconSubscribe, Users } from "lucide-react";
-import { Suspense, useMemo } from "react";
+import { useMemo } from "react";
+import type { PublicLocation } from "@webapp/content";
 import type { PublicMember } from "@webapp/server/functions/members";
+import type { PublicTeam } from "@webapp/server/functions/teams";
+import { tryListSamsTeamsForRoute } from "@webapp/lib/sams-loader-fallback";
+import { buildHomeSportsEventScripts, buildPageHead } from "@webapp/lib/seo";
+import { resolveTeamRankingSection } from "@webapp/lib/team-page-ranking";
 import {
-  useLocations,
-  useMembers,
-  useSamsRoster,
-  useTeamBySlug,
-} from "@/app/src/hooks/dataQueries";
-import {
-  listSamsTeamsFn,
+  getSamsRosterByTeamUuidFn,
   loadSamsMatchesProjectionFn,
   loadSamsRankingsProjectionFn,
 } from "@/app/src/server/functions/sams";
+import { listLocationsFn } from "@/app/src/server/functions/locations";
+import { listMembersFn } from "@/app/src/server/functions/members";
 import { getTeamBySlugFn } from "@/app/src/server/functions/teams";
 import { getWebcalLinkFn } from "@/app/src/server/functions/webcal";
-import type { LeagueMatchesResponse } from "@/lambda/sams/types";
+import type { LeagueMatchesResponse, RosterResponse } from "@/lambda/sams/types";
 import {
   dedupeSamsRosterOfficials,
   rosterOfficialDisplayName,
@@ -53,90 +52,159 @@ dayjs.extend(weekday);
 export const Route = createFileRoute("/_layout/teams/$slug")({
   loader: async ({ params }) => {
     const { slug } = params;
-    const [team, samsTeamsResult, webcalLink] = await Promise.all([
-      getTeamBySlugFn({ data: { slug } }),
-      listSamsTeamsFn(),
-      getWebcalLinkFn({ data: { path: `/ics/${slug}.ics` } }),
-    ]);
-
+    const team = await getTeamBySlugFn({ data: { slug } });
     if (!team) {
-      return { team: null, rankings: undefined, matches: undefined, webcalLink };
+      throw notFound();
     }
+
+    const [samsTeamsResult, webcalLink, membersResult, locationsResult] = await Promise.all([
+      tryListSamsTeamsForRoute(),
+      getWebcalLinkFn({ data: { path: `/ics/${slug}.ics` } }).catch(() => ""),
+      listMembersFn(),
+      listLocationsFn(),
+    ]);
 
     const samsTeam = samsTeamsResult.teams.find((t) => t.uuid === team.sbvvTeamId);
 
     if (!samsTeam) {
-      return { team, samsTeam: undefined, rankings: undefined, matches: undefined, webcalLink };
+      return {
+        team,
+        samsTeam: undefined,
+        rankings: undefined,
+        rankingsLoadFailed: false,
+        matches: undefined,
+        matchesLoadFailed: false,
+        webcalLink,
+        members: membersResult.items,
+        locations: locationsResult.items,
+        roster: undefined,
+        rosterLoadFailed: false,
+      };
     }
 
-    const [rankings, matches] = await Promise.all([
-      samsTeam.leagueUuid
-        ? loadSamsRankingsProjectionFn({ data: { leagueUuids: [samsTeam.leagueUuid] } })
-        : Promise.resolve(undefined),
-      loadSamsMatchesProjectionFn({
-        data: { team: samsTeam.uuid, season: samsTeam.seasonUuid },
-      }).then((m) => m ?? undefined),
-    ]);
+    let rankings: Awaited<ReturnType<typeof loadSamsRankingsProjectionFn>> | undefined;
+    let rankingsLoadFailed = false;
+    let matches: LeagueMatchesResponse | undefined;
+    let matchesLoadFailed = false;
+    let roster: RosterResponse | undefined;
+    let rosterLoadFailed = false;
 
-    return { team, samsTeam, rankings, matches, webcalLink };
+    if (samsTeam.leagueUuid) {
+      try {
+        rankings = await loadSamsRankingsProjectionFn({
+          data: { leagueUuids: [samsTeam.leagueUuid] },
+        });
+      } catch (error) {
+        console.warn("SAMS rankings unavailable for team page", {
+          slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        rankingsLoadFailed = true;
+      }
+    }
+
+    try {
+      const loaded = await loadSamsMatchesProjectionFn({
+        data: { team: samsTeam.uuid, season: samsTeam.seasonUuid },
+      });
+      matches = loaded ?? undefined;
+    } catch (error) {
+      console.warn("SAMS matches unavailable for team page", {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      matchesLoadFailed = true;
+    }
+
+    try {
+      roster = (await getSamsRosterByTeamUuidFn({ data: samsTeam.uuid })) ?? undefined;
+    } catch (error) {
+      console.warn("SAMS roster unavailable for team page", {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      rosterLoadFailed = true;
+    }
+
+    return {
+      team,
+      samsTeam,
+      rankings,
+      rankingsLoadFailed,
+      matches,
+      matchesLoadFailed,
+      webcalLink,
+      members: membersResult.items,
+      locations: locationsResult.items,
+      roster,
+      rosterLoadFailed,
+    };
+  },
+  head: ({ loaderData }) => {
+    if (!loaderData) {
+      return {};
+    }
+    const { team, matches, samsTeam } = loaderData;
+    const leaguePart = team.league ? ` (${team.league})` : "";
+    const eventScripts = buildHomeSportsEventScripts(
+      matches?.matches,
+      samsTeam ? [samsTeam] : undefined,
+    );
+    return buildPageHead({
+      title: team.name,
+      description: `Mannschaft ${team.name}${leaguePart} der Markgräfler Volleys — Spielplan, Tabelle, Trainingszeiten und Ansprechpartner.`,
+      pathname: `/teams/${team.slug}`,
+      scripts: eventScripts.length > 0 ? eventScripts : undefined,
+    });
   },
   component: RouteComponent,
 });
 
+function TeamSamsSectionUnavailable({ title }: { title: string }) {
+  return (
+    <Card>
+      <CardTitle>{title}</CardTitle>
+      <Text c="dimmed">Diese Angaben konnten derzeit nicht geladen werden.</Text>
+    </Card>
+  );
+}
+
 function RouteComponent() {
-  const { slug } = Route.useParams();
   const loaderData = Route.useLoaderData();
-  const { data: team, isLoading, error } = useTeamBySlug(slug);
-
-  if (isLoading) {
-    return (
-      <PageWithHeading title="Mannschaft" icon={Users}>
-        <CenteredLoader text="Lade Mannschaftsdaten..." />
-      </PageWithHeading>
-    );
-  }
-
-  if (error || !team) {
-    return (
-      <EntityNotFound
-        entityName="Mannschaft"
-        title="Mannschaft nicht gefunden"
-        description="Diese Mannschaft existiert nicht oder wurde entfernt."
-      />
-    );
-  }
+  const { team, members, locations, roster, rosterLoadFailed } = loaderData;
+  const rankingSection = resolveTeamRankingSection({
+    leagueUuid: loaderData.samsTeam?.leagueUuid,
+    rankingsLoadFailed: loaderData.rankingsLoadFailed,
+    ranking: loaderData.rankings?.[0],
+  });
 
   return (
     <PageWithHeading title={team.name} subtitle={team.league || undefined} icon={Users}>
       <Stack>
-        <Suspense fallback={<CenteredLoader text="Lade Trainingszeiten..." />}>
-          <TeamSchedule team={team} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Trainer..." />}>
-          <TeamTrainers team={team} />
-        </Suspense>
-        <Suspense fallback={null}>
-          <TeamRoster teamUuid={loaderData.samsTeam?.uuid} team={team} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Fotos..." />}>
-          <TeamPictures team={team} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Tabelle..." />}>
-          {loaderData.samsTeam?.leagueUuid && (
-            <RankingTable
-              leagueUuid={loaderData.samsTeam.leagueUuid}
-              initialData={loaderData.rankings?.[0]}
-              currentTeamId={loaderData.samsTeam.uuid}
-              loaderOnly
-            />
-          )}
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
-          <TeamCalendar loaderSamsTeam={loaderData.samsTeam} webcalLink={loaderData.webcalLink} />
-        </Suspense>
-        <Suspense fallback={<CenteredLoader text="Lade Spielplan..." />}>
-          <TeamMatches loaderSamsTeam={loaderData.samsTeam} loaderMatches={loaderData.matches} />
-        </Suspense>
+        <TeamSchedule team={team} locations={locations} />
+        <TeamTrainers team={team} members={members} />
+        <TeamRoster
+          roster={roster ?? undefined}
+          rosterLoadFailed={rosterLoadFailed}
+          team={team}
+          members={members}
+        />
+        <TeamPictures team={team} />
+        {rankingSection === "unavailable" && <TeamSamsSectionUnavailable title="Tabelle" />}
+        {rankingSection === "table" && loaderData.samsTeam && (
+          <RankingTable
+            leagueUuid={loaderData.samsTeam.leagueUuid}
+            initialData={loaderData.rankings?.[0]}
+            currentTeamId={loaderData.samsTeam.uuid}
+            loaderOnly
+          />
+        )}
+        <TeamCalendar loaderSamsTeam={loaderData.samsTeam} webcalLink={loaderData.webcalLink} />
+        <TeamMatches
+          loaderSamsTeam={loaderData.samsTeam}
+          loaderMatches={loaderData.matches}
+          matchesLoadFailed={loaderData.matchesLoadFailed}
+        />
         <Center>
           <Button component={Link} to="/#mannschaften">
             zu den anderen Mannschaften
@@ -175,13 +243,19 @@ function TeamCalendar({
 function TeamMatches({
   loaderSamsTeam,
   loaderMatches,
+  matchesLoadFailed,
 }: {
   loaderSamsTeam: ReturnType<typeof Route.useLoaderData>["samsTeam"];
   loaderMatches?: LeagueMatchesResponse;
+  matchesLoadFailed?: boolean;
 }) {
   const matches = loaderMatches;
   const currentMonth = dayjs().month() + 1;
   const isOffSeason = currentMonth >= 5 && currentMonth <= 9;
+
+  if (matchesLoadFailed) {
+    return <TeamSamsSectionUnavailable title="Spielplan" />;
+  }
 
   if (!loaderSamsTeam || !matches) {
     return (
@@ -247,9 +321,7 @@ function TeamMatches({
   );
 }
 
-function TeamSchedule({ team }: { team: NonNullable<ReturnType<typeof useTeamBySlug>["data"]> }) {
-  const { data: locations } = useLocations();
-
+function TeamSchedule({ team, locations }: { team: PublicTeam; locations: PublicLocation[] }) {
   if (!team.trainingSchedules || team.trainingSchedules.length === 0) return null;
 
   return (
@@ -258,7 +330,7 @@ function TeamSchedule({ team }: { team: NonNullable<ReturnType<typeof useTeamByS
         <CardTitle>Trainingszeiten</CardTitle>
         <Flex columnGap="xl" rowGap="md" wrap="wrap">
           {team.trainingSchedules.map((schedule) => {
-            const location = locations?.items.find((loc) => loc.id === schedule.locationId);
+            const location = locations.find((loc) => loc.id === schedule.locationId);
             const dayNames = schedule.days.map((d) => `${dayjs().weekday(d).format("dddd")}s`);
             const separator = dayNames.length > 2 ? ", " : " & ";
             const scheduleKey = `${schedule.days.join("-")}-${schedule.startTime}-${schedule.endTime}`;
@@ -328,14 +400,12 @@ function TeamMemberList({ title, memberList }: { title: string; memberList?: Pub
   );
 }
 
-function TeamTrainers({ team }: { team: NonNullable<ReturnType<typeof useTeamBySlug>["data"]> }) {
-  const { data: members } = useMembers();
-
+function TeamTrainers({ team, members }: { team: PublicTeam; members: PublicMember[] }) {
   const trainers = team.trainerIds
-    ?.map((id) => members?.items.find((m) => m.id === id))
+    ?.map((id) => members.find((m) => m.id === id))
     .filter((x): x is NonNullable<typeof x> => x != null);
   const contacts = team.pointOfContactIds
-    ?.map((id) => members?.items.find((m) => m.id === id))
+    ?.map((id) => members.find((m) => m.id === id))
     .filter((x): x is NonNullable<typeof x> => x != null);
 
   if (!trainers?.length && !contacts?.length) {
@@ -406,19 +476,20 @@ function JerseyNumber({ number }: { number?: number }) {
 }
 
 function TeamRoster({
-  teamUuid,
+  roster,
+  rosterLoadFailed,
   team,
+  members,
 }: {
-  teamUuid?: string;
-  team: NonNullable<ReturnType<typeof useTeamBySlug>["data"]>;
+  roster?: RosterResponse;
+  rosterLoadFailed?: boolean;
+  team: PublicTeam;
+  members: PublicMember[];
 }) {
-  const { data: roster } = useSamsRoster(teamUuid);
-  const { data: members } = useMembers();
-
   const cmsTrainerNames = useMemo(
     () =>
       team.trainerIds
-        ?.map((id) => members?.items.find((m) => m.id === id)?.name)
+        ?.map((id) => members.find((m) => m.id === id)?.name)
         .filter((name): name is string => Boolean(name)) ?? [],
     [members, team.trainerIds],
   );
@@ -427,6 +498,10 @@ function TeamRoster({
     () => (roster ? dedupeSamsRosterOfficials(roster.officials, { cmsTrainerNames }) : []),
     [cmsTrainerNames, roster],
   );
+
+  if (rosterLoadFailed) {
+    return <TeamSamsSectionUnavailable title="Kader" />;
+  }
 
   if (!roster) return null;
 
@@ -503,7 +578,7 @@ function TeamRoster({
   );
 }
 
-function TeamPictures({ team }: { team: NonNullable<ReturnType<typeof useTeamBySlug>["data"]> }) {
+function TeamPictures({ team }: { team: PublicTeam }) {
   if (!team.pictureSrcs || team.pictureSrcs.length === 0) return null;
 
   return (

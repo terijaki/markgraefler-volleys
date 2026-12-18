@@ -3,8 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Shield } from "lucide-react";
 import CardTitle from "@webapp/components/CardTitle";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
+import { buildPageHead } from "@webapp/lib/seo";
 
 export const Route = createFileRoute("/_layout/datenschutz")({
+  head: () =>
+    buildPageHead({
+      title: "Datenschutz",
+      description: "Datenschutzerklärung der Markgräfler Volleys Website.",
+      pathname: "/datenschutz",
+    }),
   component: RouteComponent,
 });
 

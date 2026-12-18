@@ -4,8 +4,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Contact } from "lucide-react";
 import CardTitle from "@webapp/components/CardTitle";
 import PageWithHeading from "@webapp/components/layout/PageWithHeading";
+import { buildPageHead } from "@webapp/lib/seo";
 
 export const Route = createFileRoute("/_layout/impressum")({
+  head: () =>
+    buildPageHead({
+      title: "Impressum",
+      description: "Impressum und Anbieterkennzeichnung der Markgräfler Volleys Website.",
+      pathname: "/impressum",
+    }),
   component: RouteComponent,
 });
 
