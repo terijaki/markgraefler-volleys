@@ -4,7 +4,11 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import type { LeagueMatchesResponse, RankingResponse } from "@/lambda/sams/types";
+import type {
+  LeagueMatchesResponse,
+  LiveTickerResponse,
+  RankingResponse,
+} from "@/lambda/sams/types";
 import { listLocationsFn } from "../server/functions/locations";
 import { listMembersFn } from "../server/functions/members";
 
@@ -78,11 +82,28 @@ export const useLocations = () => {
 // SAMS
 // ============================================================================
 
-export const useSamsTeams = () => {
-  return useQuery({
-    queryKey: ["samsTeams"],
+export const LIVE_TICKER_REFETCH_MS = 10_000;
+export const LIVE_TICKER_STALE_MS = 9_000;
+
+export type SamsTeamsQueryData = Awaited<ReturnType<typeof listSamsTeamsFn>>;
+
+export function samsTeamsQueryOptions(options?: {
+  initialData?: SamsTeamsQueryData;
+  initialDataUpdatedAt?: number;
+}) {
+  return {
+    queryKey: ["samsTeams"] as const,
     queryFn: () => listSamsTeamsFn(),
-  });
+    initialData: options?.initialData,
+    initialDataUpdatedAt: options?.initialDataUpdatedAt,
+  };
+}
+
+export const useSamsTeams = (options?: {
+  initialData?: SamsTeamsQueryData;
+  initialDataUpdatedAt?: number;
+}) => {
+  return useQuery(samsTeamsQueryOptions(options));
 };
 
 export const useSamsRoster = (teamUuid?: string) => {
@@ -184,11 +205,23 @@ export const useSamsMatches = ({
   });
 };
 
-export const useLiveTicker = () => {
-  return useQuery({
-    queryKey: ["samsLiveTicker"],
+export function liveTickerQueryOptions(options?: {
+  initialData?: LiveTickerResponse;
+  initialDataUpdatedAt?: number;
+}) {
+  return {
+    queryKey: ["samsLiveTicker"] as const,
     queryFn: () => getSamsTickerFn(),
-    refetchInterval: 10_000,
-    staleTime: 9_000,
-  });
+    refetchInterval: LIVE_TICKER_REFETCH_MS,
+    staleTime: LIVE_TICKER_STALE_MS,
+    initialData: options?.initialData,
+    initialDataUpdatedAt: options?.initialDataUpdatedAt,
+  };
+}
+
+export const useLiveTicker = (options?: {
+  initialData?: LiveTickerResponse;
+  initialDataUpdatedAt?: number;
+}) => {
+  return useQuery(liveTickerQueryOptions(options));
 };

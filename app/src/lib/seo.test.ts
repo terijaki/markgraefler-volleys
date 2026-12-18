@@ -4,6 +4,7 @@ import {
   buildHomeSportsEventScripts,
   buildLlmsTxt,
   buildPageHead,
+  buildSportsOrganizationJsonLd,
   buildSitemapXml,
   pageTitle,
   ROBOTS_TXT,
@@ -117,5 +118,11 @@ describe("buildHomeSportsEventScripts", () => {
     const payload = JSON.parse(scripts[0].children);
     expect(payload["@type"]).toBe("SportsEvent");
     expect(payload.name).toContain("Team A");
+  });
+});
+
+describe("buildSportsOrganizationJsonLd", () => {
+  it("uses the public logo asset path", () => {
+    expect(buildSportsOrganizationJsonLd().logo).toBe(`${Club.url}/assets/logos/logo.png`);
   });
 });

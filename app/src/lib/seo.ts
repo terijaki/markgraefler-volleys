@@ -13,7 +13,7 @@ dayjs.extend(timezone);
 export const SITE_DESCRIPTION =
   "Markgräfler Volleys — Spielgemeinschaft von TV Staufen und VC Müllheim im Hallenvolleyball. Herrenmannschaften, Spielpläne, Tabellen, Trainingszeiten und Probetraining.";
 
-const DEFAULT_IMAGE = `${Club.url}/assets/logos/logo-366273-500.png`;
+const DEFAULT_IMAGE = `${Club.url}/assets/logos/logo.png`;
 
 export const PUBLIC_SITE_PATHS = [
   "/",

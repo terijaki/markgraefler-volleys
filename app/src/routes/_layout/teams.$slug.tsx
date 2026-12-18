@@ -28,10 +28,10 @@ import { Suspense, useMemo } from "react";
 import type { PublicLocation } from "@webapp/content";
 import type { PublicMember } from "@webapp/server/functions/members";
 import type { PublicTeam } from "@webapp/server/functions/teams";
+import { tryListSamsTeamsForRoute } from "@webapp/lib/sams-loader-fallback";
 import { buildHomeSportsEventScripts, buildPageHead } from "@webapp/lib/seo";
 import {
   getSamsRosterByTeamUuidFn,
-  listSamsTeamsFn,
   loadSamsMatchesProjectionFn,
   loadSamsRankingsProjectionFn,
 } from "@/app/src/server/functions/sams";
@@ -58,8 +58,8 @@ export const Route = createFileRoute("/_layout/teams/$slug")({
     }
 
     const [samsTeamsResult, webcalLink, membersResult, locationsResult] = await Promise.all([
-      listSamsTeamsFn(),
-      getWebcalLinkFn({ data: { path: `/ics/${slug}.ics` } }),
+      tryListSamsTeamsForRoute(),
+      getWebcalLinkFn({ data: { path: `/ics/${slug}.ics` } }).catch(() => ""),
       listMembersFn(),
       listLocationsFn(),
     ]);
@@ -81,11 +81,15 @@ export const Route = createFileRoute("/_layout/teams/$slug")({
 
     const [rankings, matches, roster] = await Promise.all([
       samsTeam.leagueUuid
-        ? loadSamsRankingsProjectionFn({ data: { leagueUuids: [samsTeam.leagueUuid] } })
+        ? loadSamsRankingsProjectionFn({ data: { leagueUuids: [samsTeam.leagueUuid] } }).catch(
+            () => undefined,
+          )
         : Promise.resolve(undefined),
       loadSamsMatchesProjectionFn({
         data: { team: samsTeam.uuid, season: samsTeam.seasonUuid },
-      }).then((m) => m ?? undefined),
+      })
+        .then((m) => m ?? undefined)
+        .catch(() => undefined),
       getSamsRosterByTeamUuidFn({ data: samsTeam.uuid }).catch(() => undefined),
     ]);
 
@@ -102,11 +106,7 @@ export const Route = createFileRoute("/_layout/teams/$slug")({
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
-      return buildPageHead({
-        title: "Mannschaft",
-        description: "Mannschaftsseite der Markgräfler Volleys.",
-        pathname: "/teams",
-      });
+      return {};
     }
     const { team, matches, samsTeam } = loaderData;
     const leaguePart = team.league ? ` (${team.league})` : "";
