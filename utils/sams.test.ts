@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   dedupeSamsMatchesByUuid,
+  expandSamsTeamUuidFilter,
   getOwnedSamsSportsclubUuids,
   getOwnedSamsTeamUuids,
+  isHighlightedSamsTeamWin,
   pickSyncedSeasonUuid,
   resolveConfiguredSamsSportsclubUuids,
+  resolveSamsMatchSeriesLabel,
   resolveSyncedSeasonUuidFromTeams,
   shouldResolveDefaultSamsSportsclubs,
 } from "./sams";
@@ -41,6 +44,116 @@ describe("owned SAMS UUID helpers", () => {
 
     expect([...getOwnedSamsTeamUuids(teams)]).toEqual(["team-1", "team-2", "team-3"]);
     expect([...getOwnedSamsSportsclubUuids(teams)]).toEqual(["club-a", "club-b"]);
+  });
+
+  it("includes seasonal cup alias UUIDs in owned team set", () => {
+    const teams = [
+      {
+        uuid: "league-team",
+        sportsclubUuid: "club-a",
+        aliases: [
+          { uuid: "cup-alias-1", seasonUuid: "season-a" },
+          { uuid: "cup-alias-2", seasonUuid: "season-a", competitionUuid: "comp-1" },
+        ],
+      },
+      { uuid: "league-team-2", sportsclubUuid: "club-a" },
+    ];
+
+    expect([...getOwnedSamsTeamUuids(teams)].sort()).toEqual([
+      "cup-alias-1",
+      "cup-alias-2",
+      "league-team",
+      "league-team-2",
+    ]);
+  });
+});
+
+describe("expandSamsTeamUuidFilter", () => {
+  const teams = [
+    {
+      uuid: "league-team",
+      aliases: [
+        { uuid: "cup-alias", seasonUuid: "season-a" },
+        { uuid: "cup-alias-2", seasonUuid: "season-a" },
+      ],
+    },
+  ];
+
+  it("expands a parent UUID to include aliases", () => {
+    expect([...expandSamsTeamUuidFilter("league-team", teams)].sort()).toEqual([
+      "cup-alias",
+      "cup-alias-2",
+      "league-team",
+    ]);
+  });
+
+  it("expands an alias UUID to include the parent and sibling aliases", () => {
+    expect([...expandSamsTeamUuidFilter("cup-alias", teams)].sort()).toEqual([
+      "cup-alias",
+      "cup-alias-2",
+      "league-team",
+    ]);
+  });
+
+  it("keeps an unknown UUID as a single-element set", () => {
+    expect([...expandSamsTeamUuidFilter("unknown", teams)]).toEqual(["unknown"]);
+  });
+});
+
+describe("isHighlightedSamsTeamWin", () => {
+  const teams = [
+    {
+      uuid: "league-team",
+      aliases: [{ uuid: "cup-alias", seasonUuid: "season-a" }],
+    },
+  ];
+  const ownedTeamUuids = getOwnedSamsTeamUuids(teams);
+
+  it("matches owned alias winners when no highlight team is set", () => {
+    expect(
+      isHighlightedSamsTeamWin("cup-alias", {
+        ownedTeamUuids,
+        teams,
+      }),
+    ).toBe(true);
+  });
+
+  it("matches highlight team aliases for win highlighting", () => {
+    expect(
+      isHighlightedSamsTeamWin("cup-alias", {
+        highlightTeamUuid: "league-team",
+        ownedTeamUuids,
+        teams,
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects non-owned winners", () => {
+    expect(
+      isHighlightedSamsTeamWin("opponent", {
+        ownedTeamUuids,
+        teams,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("resolveSamsMatchSeriesLabel", () => {
+  it("prefers competitionName over leagueName", () => {
+    expect(
+      resolveSamsMatchSeriesLabel({
+        competitionName: "Verbandspokal Herren",
+        leagueName: "Bezirksliga",
+      }),
+    ).toBe("Verbandspokal Herren");
+  });
+
+  it("falls back to leagueName when competitionName is absent", () => {
+    expect(resolveSamsMatchSeriesLabel({ leagueName: "Bezirksliga" })).toBe("Bezirksliga");
+  });
+
+  it("returns undefined when neither label is present", () => {
+    expect(resolveSamsMatchSeriesLabel({})).toBeUndefined();
   });
 });
 

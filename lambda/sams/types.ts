@@ -86,6 +86,12 @@ export type ClubLogoQueryParams = z.infer<typeof ClubLogoQueryParamsSchema>;
 /**
  * Base team schema for DynamoDB
  */
+const TeamSeasonalAliasSchema = z.object({
+  uuid: z.string(),
+  seasonUuid: z.string(),
+  competitionUuid: z.string().optional(),
+});
+
 const BaseTeamItemSchema = z.object({
   type: z.literal("team").default("team").describe("GSI partition key type"),
   uuid: z.string(),
@@ -100,6 +106,7 @@ const BaseTeamItemSchema = z.object({
     .nonnegative()
     .optional()
     .describe("Optional league hierarchy level for sorting; lower means higher league"),
+  aliases: z.array(TeamSeasonalAliasSchema).optional(),
   seasonUuid: z.string(),
   seasonName: z.string(),
   updatedAt: z.string(),

@@ -35,6 +35,8 @@ import {
 import { parseServerData } from "../schema-parse";
 import {
   dedupeSamsMatchesByUuid,
+  expandSamsTeamUuidFilter,
+  getOwnedSamsTeamUuids,
   pickSyncedSeasonUuid,
   SAMS_TARGET_CLUB_SLUGS,
   shouldResolveDefaultSamsSportsclubs,
@@ -225,11 +227,20 @@ async function loadMatchesFromProjections({
   let matches: LeagueMatch[];
 
   if (team) {
-    matches = await samsScheduleProjectionRepository.listMatchesForTeam(team, season);
+    const { items: samsTeams } = await getAllSamsTeams();
+    const teamUuidSet = expandSamsTeamUuidFilter(team, samsTeams);
+    const matchesByTeam = await Promise.all(
+      [...teamUuidSet].map((teamUuid) =>
+        samsScheduleProjectionRepository.listMatchesForTeam(teamUuid, season),
+      ),
+    );
+    matches = matchesByTeam.flat();
     if (matches.length === 0) {
-      const samsTeam = await getSamsTeamByUuid(team);
-      const fallbackSportsclubUuids = samsTeam?.sportsclubUuid
-        ? [samsTeam.sportsclubUuid]
+      const parentOrAliasTeam =
+        samsTeams.find((samsTeam) => samsTeam.uuid === team) ??
+        samsTeams.find((samsTeam) => (samsTeam.aliases ?? []).some((alias) => alias.uuid === team));
+      const fallbackSportsclubUuids = parentOrAliasTeam?.sportsclubUuid
+        ? [parentOrAliasTeam.sportsclubUuid]
         : sportsclubUuids;
       if (fallbackSportsclubUuids.length === 0) return [];
 
@@ -238,7 +249,9 @@ async function loadMatchesFromProjections({
         season,
       );
       matches = clubMatches.filter(
-        (match) => match._embedded?.team1?.uuid === team || match._embedded?.team2?.uuid === team,
+        (match) =>
+          teamUuidSet.has(match._embedded?.team1?.uuid ?? "") ||
+          teamUuidSet.has(match._embedded?.team2?.uuid ?? ""),
       );
     }
   } else if (sportsclubUuids.length === 0) {
@@ -272,6 +285,39 @@ async function resolveCmsLinkedSamsTeamUuids(): Promise<string[]> {
     .filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
+/** Parent league UUIDs plus seasonal cup/tournament aliases from synced teams. */
+export async function resolveExpandedSamsTeamUuidSet(
+  teamUuids: readonly string[],
+): Promise<Set<string>> {
+  if (teamUuids.length === 0) return new Set();
+
+  const { items: samsTeams } = await getAllSamsTeams();
+  const teamUuidSet = new Set<string>();
+  for (const teamUuid of teamUuids) {
+    for (const expanded of expandSamsTeamUuidFilter(teamUuid, samsTeams)) {
+      teamUuidSet.add(expanded);
+    }
+  }
+  return teamUuidSet;
+}
+
+function resolveSeasonUuidForTeamFilter(
+  teamUuid: string,
+  samsTeams: readonly {
+    uuid: string;
+    seasonUuid: string;
+    aliases?: readonly { uuid: string; seasonUuid: string }[];
+  }[],
+  defaultSeasonUuid: string,
+): string {
+  for (const team of samsTeams) {
+    if (team.uuid === teamUuid) return team.seasonUuid;
+    const alias = (team.aliases ?? []).find((entry) => entry.uuid === teamUuid);
+    if (alias) return alias.seasonUuid || team.seasonUuid;
+  }
+  return defaultSeasonUuid;
+}
+
 /** Schedule projection matches for one or more SAMS team UUIDs (ICS calendar, etc.). */
 export async function loadScheduleMatchesForSamsTeamUuids(
   teamUuids: string[],
@@ -283,18 +329,11 @@ export async function loadScheduleMatchesForSamsTeamUuids(
   const defaultSeasonUuid = pickSyncedSeasonUuid(samsTeams, sportsclubUuids);
   if (!defaultSeasonUuid) return [];
 
-  const teamUuidSet = new Set(teamUuids);
-  const seasonByTeamUuid = new Map(
-    samsTeams
-      .filter((team) => team.uuid && teamUuidSet.has(team.uuid))
-      .map((team) => [team.uuid, team.seasonUuid]),
-  );
-
   const matchesByTeam = await Promise.all(
     teamUuids.map((teamUuid) =>
       loadMatchesFromProjections({
         team: teamUuid,
-        season: seasonByTeamUuid.get(teamUuid) ?? defaultSeasonUuid,
+        season: resolveSeasonUuidForTeamFilter(teamUuid, samsTeams, defaultSeasonUuid),
         sportsclubUuids,
       }),
     ),
@@ -491,6 +530,7 @@ export async function handleLoadTabelleRouteData() {
       leagueUuids: [],
       teams: teamsResult.items,
       lastResultCap: 6,
+      ownedTeamUuids: [] as string[],
       rankingsByLeagueUuid: {} as Record<string, RankingResponse>,
       matches: undefined,
     };
@@ -503,9 +543,11 @@ export async function handleLoadTabelleRouteData() {
     leagueNameByUuid: orderingContext.leagueNameByUuid,
     leagueOrderByUuid: orderingContext.leagueOrderByUuid,
   });
-  const lastResultCap = calculateLastResultCap(
-    samsTeamsResult.items.length,
-    TABELLE_GAMES_PER_TEAM,
+  // Cap recent results from league team count only — aliases must not inflate the list.
+  const leagueTeamCount = Math.max(samsTeamsResult.items.length, 1);
+  const lastResultCap = calculateLastResultCap(leagueTeamCount, TABELLE_GAMES_PER_TEAM);
+  const ownedTeamUuids = [...getOwnedSamsTeamUuids(teamsForSeason)].sort((left, right) =>
+    left.localeCompare(right),
   );
 
   let rankingsByLeagueUuid: Record<string, RankingResponse> = {};
@@ -533,6 +575,7 @@ export async function handleLoadTabelleRouteData() {
     leagueUuids: sortedLeagueUuids,
     teams: teamsResult.items,
     lastResultCap,
+    ownedTeamUuids,
     rankingsByLeagueUuid,
     matches,
   };
@@ -642,6 +685,20 @@ export async function handleGetTeamLogoUrl(teamUuid: string): Promise<string | n
   if (ownedTeam?.sportsclubUuid) {
     const clubLogoUrl = await handleGetClubLogoUrl({ clubUuid: ownedTeam.sportsclubUuid });
     if (clubLogoUrl) return clubLogoUrl;
+  }
+
+  // Cup/tournament alias UUID → parent league team or club logo.
+  const { items: samsTeams } = await getAllSamsTeams();
+  const parentTeam = samsTeams.find((team) =>
+    (team.aliases ?? []).some((alias) => alias.uuid === teamUuid),
+  );
+  if (parentTeam) {
+    const parentLogo = await samsTeamLogoRepository.get(parentTeam.uuid);
+    if (parentLogo?.logoUrl) return parentLogo.logoUrl;
+    if (parentTeam.sportsclubUuid) {
+      const clubLogoUrl = await handleGetClubLogoUrl({ clubUuid: parentTeam.sportsclubUuid });
+      if (clubLogoUrl) return clubLogoUrl;
+    }
   }
 
   return findTeamLogoUrlInOwnedLeagueRankings(teamUuid);

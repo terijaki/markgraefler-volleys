@@ -80,6 +80,36 @@ describe("mapProviderMatchToProjection", () => {
     });
     expect(guestHost.host).toBe("team-guest");
   });
+
+  it("maps competition series fields from provider matches", () => {
+    const mapped = mapProviderMatchToProjection({
+      uuid: "cup-match",
+      date: "2026-10-15",
+      time: "19:00",
+      series: "competition",
+      competitionUuid: "comp-pokal",
+      competitionName: "Verbandspokal Herren",
+      seasonUuid: "season-1",
+      team1: {
+        uuid: "cup-alias",
+        name: "Home",
+        sportsclubUuid: "club-a",
+        logoUrl: "https://cdn.example/home.svg",
+      },
+      team2: {
+        uuid: "opponent",
+        name: "Guest",
+        sportsclubUuid: "club-b",
+        logoUrl: "https://cdn.example/opp.svg",
+      },
+      hasResult: false,
+    });
+
+    expect(mapped.series).toBe("competition");
+    expect(mapped.competitionUuid).toBe("comp-pokal");
+    expect(mapped.competitionName).toBe("Verbandspokal Herren");
+    expect(samsProjectionMatchSchema.parse(mapped).competitionName).toBe("Verbandspokal Herren");
+  });
 });
 
 describe("mapProviderRankingEntry", () => {

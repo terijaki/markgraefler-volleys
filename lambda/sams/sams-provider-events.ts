@@ -9,6 +9,7 @@ import type { SamsRepositories } from "@/lib/db/repositories/create-sams-reposit
 import type { SamsScheduleProjectionMeta } from "@/lib/db/repositories/sams-schedule-projection-repository";
 import { createSamsRepositories } from "@/lib/db/repositories";
 import {
+  isoTimestampNow,
   SAMS_CLUB_TTL_DAYS,
   SAMS_PROJECTION_TTL_DAYS,
   unixTtlSecondsFromNow,
@@ -135,6 +136,14 @@ async function replaceClubSeasonTeams(
   }
 
   for (const team of teams) {
+    const aliases = (team.aliases ?? [])
+      .filter((alias) => !!alias.uuid && !!alias.seasonUuid)
+      .map((alias) => ({
+        uuid: alias.uuid,
+        seasonUuid: alias.seasonUuid,
+        ...(alias.competitionUuid ? { competitionUuid: alias.competitionUuid } : {}),
+      }));
+
     await repos.teams.upsert({
       uuid: team.uuid,
       name: team.name,
@@ -146,6 +155,7 @@ async function replaceClubSeasonTeams(
       ...(team.leagueHierarchyLevel !== undefined
         ? { leagueHierarchyLevel: team.leagueHierarchyLevel }
         : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
       seasonUuid,
       seasonName,
       snapshotVersion: event.snapshotVersion,
@@ -153,6 +163,50 @@ async function replaceClubSeasonTeams(
       ttl,
     });
   }
+}
+
+/** Index logos for both own and opponent cup/league sides from synced match payloads. */
+async function upsertMatchSideLogos(
+  repos: SamsRepositories,
+  matches: Match[],
+  updatedAt: string,
+  ttl: number,
+): Promise<void> {
+  const teamLogoByUuid = new Map<string, string>();
+  const clubLogoByUuid = new Map<string, string>();
+
+  for (const match of matches) {
+    for (const side of [match.team1, match.team2]) {
+      const logoUrl = side.logoUrl ?? undefined;
+      if (!logoUrl) continue;
+      teamLogoByUuid.set(side.uuid, logoUrl);
+      if (side.sportsclubUuid) {
+        clubLogoByUuid.set(side.sportsclubUuid, logoUrl);
+      }
+    }
+  }
+
+  await Promise.all([
+    ...[...teamLogoByUuid.entries()].map(([teamUuid, logoUrl]) =>
+      repos.teamLogos.upsert({
+        teamUuid,
+        logoUrl,
+        updatedAt,
+        ttl,
+      }),
+    ),
+    ...[...clubLogoByUuid.entries()].map(async ([sportsclubUuid, logoUrl]) => {
+      const existingClub = await repos.clubs.getById(sportsclubUuid);
+      if (!existingClub) return;
+      if (existingClub.logoImageLink === logoUrl) return;
+      await repos.clubs.upsert({
+        ...existingClub,
+        logoImageLink: logoUrl,
+        updatedAt,
+        ttl: existingClub.ttl ?? ttl,
+      });
+    }),
+  ]);
 }
 
 async function replaceClubSeasonRosters(
@@ -285,6 +339,8 @@ async function replaceClubSchedule(
       previousMatches,
       incomingProjectionMatches,
     );
+    const ttl = unixTtlSecondsFromNow(SAMS_PROJECTION_TTL_DAYS);
+    await upsertMatchSideLogos(repos, matches, meta.projectedAt ?? isoTimestampNow(), ttl);
     await repos.schedules.replaceClubSchedule(
       {
         sportsclubUuid,
@@ -295,7 +351,7 @@ async function replaceClubSchedule(
         projectedAt: meta.projectedAt,
         cachedAt: meta.cachedAt,
         isStale: meta.isStale,
-        ttl: unixTtlSecondsFromNow(SAMS_PROJECTION_TTL_DAYS),
+        ttl,
       },
       meta,
     );
@@ -334,6 +390,8 @@ async function mergeMatchBlock(
     });
     return;
   }
+  const ttl = unixTtlSecondsFromNow(SAMS_PROJECTION_TTL_DAYS);
+  await upsertMatchSideLogos(repos, matches, meta.cachedAt ?? isoTimestampNow(), ttl);
   await repos.schedules.mergeMatchesForClub(
     sportsclubUuid,
     seasonUuid,

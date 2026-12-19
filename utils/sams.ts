@@ -8,9 +8,16 @@ type ClubLike = {
   sportsclubUuid?: NullableString;
 };
 
+type TeamAliasLike = {
+  uuid?: NullableString;
+  seasonUuid?: NullableString;
+  competitionUuid?: NullableString;
+};
+
 export type TeamLike = {
   uuid?: NullableString;
   sportsclubUuid?: NullableString;
+  aliases?: readonly TeamAliasLike[];
 };
 
 type SyncedSeasonTeamLike = {
@@ -138,14 +145,80 @@ export function shouldResolveDefaultSamsSportsclubs(filters: {
   return !filters.sportsclub;
 }
 
+/**
+ * Owned SAMS team UUIDs including seasonal cup/tournament aliases.
+ * Cup matches in the live ticker and schedules use alias UUIDs on match sides.
+ */
 export function getOwnedSamsTeamUuids<T extends TeamLike>(teams: readonly T[]): Set<string> {
   const teamUuids = new Set<string>();
 
   for (const team of teams) {
     if (team.uuid) teamUuids.add(team.uuid);
+    for (const alias of team.aliases ?? []) {
+      if (alias.uuid) teamUuids.add(alias.uuid);
+    }
   }
 
   return teamUuids;
+}
+
+/**
+ * Expands a team UUID filter to include the parent league team and its seasonal aliases.
+ * Accepts either a parent UUID or an alias UUID as the seed.
+ */
+export function expandSamsTeamUuidFilter(
+  teamUuid: string,
+  teams: readonly TeamLike[],
+): Set<string> {
+  const expanded = new Set<string>([teamUuid]);
+
+  for (const team of teams) {
+    const aliasUuids = (team.aliases ?? [])
+      .map((alias) => alias.uuid)
+      .filter((uuid): uuid is string => !!uuid);
+    const isParent = team.uuid === teamUuid;
+    const isAlias = aliasUuids.includes(teamUuid);
+    if (!isParent && !isAlias) continue;
+
+    if (team.uuid) expanded.add(team.uuid);
+    for (const aliasUuid of aliasUuids) {
+      expanded.add(aliasUuid);
+    }
+    break;
+  }
+
+  return expanded;
+}
+
+/**
+ * True when a result belongs to the highlighted team (including seasonal aliases)
+ * or, when no highlight is set, to any owned club team.
+ */
+export function isHighlightedSamsTeamWin(
+  winnerUuid: NullableString,
+  args: {
+    highlightTeamUuid?: string;
+    ownedTeamUuids: ReadonlySet<string>;
+    teams: readonly TeamLike[];
+  },
+): boolean {
+  if (!winnerUuid) return false;
+  if (args.highlightTeamUuid) {
+    return expandSamsTeamUuidFilter(args.highlightTeamUuid, args.teams).has(winnerUuid);
+  }
+  return args.ownedTeamUuids.has(winnerUuid);
+}
+
+/** Series / competition label for schedule rows and iCal descriptions. */
+export function resolveSamsMatchSeriesLabel(match: {
+  competitionName?: NullableString;
+  leagueName?: NullableString;
+}): string | undefined {
+  const competitionName = match.competitionName?.trim();
+  if (competitionName) return competitionName;
+  const leagueName = match.leagueName?.trim();
+  if (leagueName) return leagueName;
+  return undefined;
 }
 
 export function getOwnedSamsSportsclubUuids<T extends TeamLike>(teams: readonly T[]): Set<string> {

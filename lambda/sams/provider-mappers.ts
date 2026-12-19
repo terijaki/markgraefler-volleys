@@ -29,7 +29,10 @@ export function mapProviderMatchToProjection(match: Match): SamsProjectionMatchI
     uuid: match.uuid,
     date: match.date ?? undefined,
     time: match.time ?? undefined,
+    ...(match.series ? { series: match.series } : {}),
     leagueUuid: match.leagueUuid ?? undefined,
+    ...(match.competitionUuid ? { competitionUuid: match.competitionUuid } : {}),
+    ...(match.competitionName ? { competitionName: match.competitionName } : {}),
     host: match.team1.uuid,
     results: mapProviderResult(match.result, match.hasResult),
     location: match.location

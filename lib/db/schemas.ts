@@ -25,6 +25,13 @@ export const samsClubSchema = z.object({
   ttl: z.number().int().positive().describe("Unix timestamp for DynamoDB TTL (30-day expiry)"),
 });
 
+/** Seasonal cup/tournament team UUID that aliases a parent league team. */
+export const samsTeamSeasonalAliasSchema = z.object({
+  uuid: z.string().min(1),
+  seasonUuid: z.string().min(1),
+  competitionUuid: z.string().min(1).optional(),
+});
+
 /** SAMS team record (provider club-season-teams projection). */
 export const samsTeamSchema = z.object({
   uuid: z.string().min(1),
@@ -36,6 +43,8 @@ export const samsTeamSchema = z.object({
   leagueUuid: z.string().min(1),
   leagueName: z.string().min(1),
   leagueHierarchyLevel: z.number().nonnegative().optional(),
+  /** Cup/tournament team UUIDs that resolve to this league team for a season. */
+  aliases: z.array(samsTeamSeasonalAliasSchema).optional(),
   seasonUuid: z.string().min(1),
   seasonName: z.string().min(1),
   snapshotVersion: z.string().min(1).optional(),
@@ -45,6 +54,7 @@ export const samsTeamSchema = z.object({
 
 export type SamsClubInput = z.infer<typeof samsClubSchema>;
 export type SamsTeamInput = z.infer<typeof samsTeamSchema>;
+export type SamsTeamSeasonalAliasInput = z.infer<typeof samsTeamSeasonalAliasSchema>;
 
 /** Team logo index — CDN URL keyed by SAMS team UUID (from ranking sync). */
 export const samsTeamLogoSchema = z.object({
@@ -129,7 +139,10 @@ export const samsProjectionMatchSchema = z
     time: z.string().nullish(),
     matchNumber: z.string().nullish(),
     host: z.union([z.string(), z.boolean()]).nullish(),
+    series: z.enum(["league", "competition"]).nullish(),
     leagueUuid: z.string().nullish(),
+    competitionUuid: z.string().nullish(),
+    competitionName: z.string().nullish(),
     results: samsProjectionMatchResultsSchema,
     location: z
       .object({

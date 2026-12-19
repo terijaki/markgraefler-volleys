@@ -34,6 +34,7 @@ function RouteComponent() {
     teams,
     rankingsByLeagueUuid,
     matches: loaderMatches,
+    ownedTeamUuids,
     currentMonth,
   } = Route.useLoaderData();
 
@@ -67,7 +68,7 @@ function RouteComponent() {
           <Card>
             <CardTitle>Unsere letzten {lastResultWord} Spiele</CardTitle>
             <CardSection p={{ base: undefined, sm: "sm" }}>
-              <Matches matches={recentMatches} type="past" />
+              <Matches matches={recentMatches} type="past" ownedTeamUuids={ownedTeamUuids} />
             </CardSection>
           </Card>
         )}
