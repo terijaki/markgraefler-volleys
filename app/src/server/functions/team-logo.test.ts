@@ -182,4 +182,42 @@ describe("handleGetTeamLogoUrl", () => {
 
     await expect(handleGetTeamLogoUrl("team-opponent")).resolves.toBeNull();
   });
+
+  it("resolves cup alias UUIDs via the parent league team logo index", async () => {
+    mockTeamLogoGet.mockImplementation(async (teamUuid: string) => {
+      if (teamUuid === "cup-alias") return null;
+      if (teamUuid === "league-team") {
+        return {
+          type: "teamlogo",
+          teamUuid: "league-team",
+          logoUrl: "https://cdn.example.com/sams-logos/parent.png",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          ttl: 1,
+        };
+      }
+      return null;
+    });
+    mockGetSamsTeamByUuid.mockResolvedValue(null);
+    mockGetAllSamsTeams.mockResolvedValue({
+      items: [
+        {
+          uuid: "league-team",
+          sportsclubUuid: "club-ours",
+          leagueUuid: "league-1",
+          seasonUuid: "season-1",
+          name: "MV",
+          nameSlug: "mv",
+          associationUuid: "assoc",
+          leagueName: "Bezirksliga",
+          seasonName: "2026/27",
+          aliases: [{ uuid: "cup-alias", seasonUuid: "season-1" }],
+        },
+      ],
+      lastEvaluatedKey: undefined,
+    });
+
+    await expect(handleGetTeamLogoUrl("cup-alias")).resolves.toBe(
+      "https://cdn.example.com/sams-logos/parent.png",
+    );
+  });
 });

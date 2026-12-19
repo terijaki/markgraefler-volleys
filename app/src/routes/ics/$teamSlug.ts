@@ -19,12 +19,13 @@ import { generateIcsCalendar, type IcsCalendar, type IcsEvent } from "ts-ics";
 import type { LeagueMatch } from "@/lambda/sams/types";
 import { loadScheduleMatchesForSamsTeamUuidsFn } from "@webapp/server/functions/sams";
 import { getTeamBySlugFn, listTeamsFn } from "@webapp/server/functions/teams";
+import { resolveSamsMatchSeriesLabel } from "@/utils/sams";
 
 dayjs.extend(customParseFormat);
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-function convertMatchToIcs(
+export function convertMatchToIcs(
   match: LeagueMatch,
   teamLeagueName: string | undefined,
   timestamp: Date,
@@ -43,8 +44,12 @@ function convertMatchToIcs(
   const locationParts: string[] = [];
   if (match.location?.name) locationParts.push(match.location.name);
 
+  const seriesLabel = resolveSamsMatchSeriesLabel({
+    competitionName: match.competitionName,
+    leagueName: teamLeagueName,
+  });
   const baseDesc = [
-    teamLeagueName,
+    seriesLabel,
     homeTeam ? `Heim: ${homeTeam}` : null,
     guestTeam ? `Gast: ${guestTeam}` : null,
   ]
@@ -53,13 +58,16 @@ function convertMatchToIcs(
   const results = match.results;
   const score = results?.setPoints;
   const description = score ? `Ergebnis: ${score}, ${baseDesc}` : baseDesc;
+  const summary = seriesLabel
+    ? `${team1?.name} vs ${team2?.name} (${seriesLabel})`
+    : `${team1?.name} vs ${team2?.name}`;
 
   return {
     start: { date: startTime.toDate(), type: "DATE-TIME" },
     duration: { hours: 3 },
     stamp: { date: timestamp, type: "DATE-TIME" },
     uid: match.uuid,
-    summary: `${team1?.name} vs ${team2?.name}`,
+    summary,
     description,
     location: locationParts.join(", "),
   };

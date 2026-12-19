@@ -90,18 +90,21 @@ export type SamsTeamsQueryData = Awaited<ReturnType<typeof listSamsTeamsFn>>;
 export function samsTeamsQueryOptions(options?: {
   initialData?: SamsTeamsQueryData;
   initialDataUpdatedAt?: number;
+  enabled?: boolean;
 }) {
   return {
     queryKey: ["samsTeams"] as const,
     queryFn: () => listSamsTeamsFn(),
     initialData: options?.initialData,
     initialDataUpdatedAt: options?.initialDataUpdatedAt,
+    enabled: options?.enabled,
   };
 }
 
 export const useSamsTeams = (options?: {
   initialData?: SamsTeamsQueryData;
   initialDataUpdatedAt?: number;
+  enabled?: boolean;
 }) => {
   return useQuery(samsTeamsQueryOptions(options));
 };

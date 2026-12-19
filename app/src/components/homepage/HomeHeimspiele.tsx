@@ -19,7 +19,7 @@ import "dayjs/locale/de";
 import { useMemo } from "react";
 import type { LeagueMatchesResponse } from "@/lambda/sams/types";
 import { matchLocationAddressParts } from "@/utils/matchLocation";
-import { getOwnedSamsTeamUuids } from "@/utils/sams";
+import { getOwnedSamsTeamUuids, resolveSamsMatchSeriesLabel } from "@/utils/sams";
 import { useLiveTicker, useSamsMatches, useSamsTeams } from "../../hooks/dataQueries";
 import MapsLink from "../MapsLink";
 import ScrollAnchor from "./ScrollAnchor";
@@ -117,7 +117,7 @@ function HomeMatchesList({ homeMatches }: { homeMatches: LeagueMatchesResponse["
     const dateFormatted = dayjs(match.date).format("YYYY-MM-DD");
     const locationUuid = match.location?.uuid || "unknown_location";
     const primaryKey = `${dateFormatted}_${locationUuid}`;
-    const secondaryKey = match.leagueUuid || "unknown_league";
+    const secondaryKey = match.competitionUuid || match.leagueUuid || "unknown_league";
     if (!acc[primaryKey]) acc[primaryKey] = {}; // create primary key
     if (!acc[primaryKey][secondaryKey]) acc[primaryKey][secondaryKey] = []; // create secondary key
     acc[primaryKey][secondaryKey].push(match);
@@ -188,8 +188,11 @@ function HomeMatchesList({ homeMatches }: { homeMatches: LeagueMatchesResponse["
                   />
                 </Flex>
                 {Object.entries(leagueGroups).map(([leagueUuid, matches]) => {
-                  const leagueName = leagues.get(leagueUuid);
                   const matchesArray = matches as MatchesArray;
+                  const leagueName = resolveSamsMatchSeriesLabel({
+                    competitionName: matchesArray[0]?.competitionName,
+                    leagueName: leagues.get(leagueUuid),
+                  });
                   const earliestStartTime = matchesArray.reduce((earliest, match) => {
                     const currentTime = dayjs(match.time, "HH:mm");
                     return currentTime.isBefore(dayjs(earliest, "HH:mm")) ? match.time : earliest;

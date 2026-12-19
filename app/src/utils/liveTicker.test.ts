@@ -40,6 +40,21 @@ describe("toLiveTickerDisplayMatches", () => {
     expect(result).toHaveLength(1);
   });
 
+  it("includes cup matches when ourTeamUuids contains seasonal alias UUIDs", () => {
+    const cupAliasUuid = "cup-alias-ours";
+    const match = makeMatch({
+      team1Uuid: cupAliasUuid,
+      team2Uuid: THEIR_UUID,
+      team1Name: "Markgräfler Volleys 1",
+    });
+    const result = toLiveTickerDisplayMatches({
+      liveMatches: [match],
+      ourTeamUuids: new Set([OUR_UUID, cupAliasUuid]),
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]?.team1Uuid).toBe(cupAliasUuid);
+  });
+
   it("formats setPointsText correctly", () => {
     const match = makeMatch({
       state: { started: true, finished: false, setPoints: { team1: 2, team2: 1 }, matchSets: [] },

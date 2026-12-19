@@ -158,4 +158,51 @@ describe("handleLoadMatchesIndexRouteData", () => {
     expect(mockListMatchesForTeam).toHaveBeenCalledWith("team-current", "season-current");
     expect(result.matches?.matches).toHaveLength(1);
   });
+
+  it("expands seasonal cup aliases when loading CMS-linked team schedules", async () => {
+    mockGetAllSamsTeams.mockResolvedValue({
+      items: [
+        {
+          uuid: "team-current",
+          sportsclubUuid: "club-mv",
+          seasonUuid: "season-current",
+          updatedAt: "2026-09-15T00:00:00.000Z",
+          aliases: [{ uuid: "cup-alias", seasonUuid: "season-current" }],
+        },
+      ],
+    });
+    mockGetSamsClubByNameSlug.mockResolvedValue({
+      sportsclubUuid: "club-mv",
+      nameSlug: "markgraefler-volleys",
+    });
+    mockHandleListTeams.mockReturnValue({
+      items: [{ id: "cms-1", sbvvTeamId: "team-current", slug: "herren1", name: "Herren 1" }],
+    });
+
+    const cupMatch: SamsProjectionMatchInput = {
+      uuid: "match-cup",
+      date: dayjs().add(7, "day").format("YYYY-MM-DD"),
+      competitionName: "Verbandspokal Herren",
+      series: "competition",
+      host: "cup-alias",
+      _embedded: {
+        team1: { uuid: "cup-alias", name: "Home Cup", sportsclubUuid: "club-mv" },
+        team2: { uuid: "team-2", name: "Guest", sportsclubUuid: "club-other" },
+      },
+    };
+    mockListMatchesForTeam.mockImplementation(async (teamUuid: string) => {
+      if (teamUuid === "cup-alias") return [cupMatch];
+      if (teamUuid === "team-current") return [futureUndecided];
+      return [];
+    });
+
+    const result = await handleLoadMatchesIndexRouteData();
+
+    expect(mockListMatchesForTeam).toHaveBeenCalledWith("team-current", "season-current");
+    expect(mockListMatchesForTeam).toHaveBeenCalledWith("cup-alias", "season-current");
+    expect(result.matches?.matches.map((match) => match.uuid).sort()).toEqual([
+      "match-cup",
+      "match-future",
+    ]);
+  });
 });

@@ -5,6 +5,7 @@ import { string } from "dynamodb-toolbox/schema/string";
 import { samsTeamPk } from "../../key-constants";
 import { SamsTable } from "../../tables/sams-table";
 import { samsMetadataKeys } from "../keys/sams-keys";
+import { samsTeamSeasonalAliasesToolboxSchema } from "../schemas/sams-team-alias";
 
 export const SamsTeamEntity = new Entity({
   name: "SamsTeam",
@@ -20,6 +21,7 @@ export const SamsTeamEntity = new Entity({
     leagueUuid: string(),
     leagueName: string(),
     leagueHierarchyLevel: number().optional(),
+    aliases: samsTeamSeasonalAliasesToolboxSchema.optional(),
     seasonUuid: string(),
     seasonName: string(),
     snapshotVersion: string().optional(),

@@ -1,14 +1,30 @@
 import { Box, Flex, Grid, GridCol, Group, Stack, Text } from "@mantine/core";
 import dayjs from "dayjs";
 import "dayjs/locale/de";
-import type { LeagueMatchesResponse } from "@/lambda/sams/types";
+import type { LeagueMatch, LeagueMatchesResponse } from "@/lambda/sams/types";
 import { matchLocationAddressParts } from "@/utils/matchLocation";
-import { getOwnedSamsTeamUuids } from "@/utils/sams";
+import {
+  getOwnedSamsTeamUuids,
+  isHighlightedSamsTeamWin,
+  resolveSamsMatchSeriesLabel,
+} from "@/utils/sams";
 import { useSamsTeams } from "../hooks/dataQueries";
 import MapsLink from "./MapsLink";
 import { Trophy } from "lucide-react";
 
 dayjs.locale("de");
+
+function matchSeriesLabel(
+  match: LeagueMatch,
+  leagues: ReadonlyMap<string, string>,
+  uniqueLeague: boolean,
+): string | undefined {
+  if (match.competitionName) {
+    return resolveSamsMatchSeriesLabel(match);
+  }
+  if (uniqueLeague) return undefined;
+  return match.leagueUuid ? leagues.get(match.leagueUuid) : undefined;
+}
 
 export default function Matches({
   matches = [],
@@ -16,12 +32,14 @@ export default function Matches({
   type,
   highlightTeamUuid,
   uniqueLeague = false,
+  ownedTeamUuids,
 }: {
   matches: LeagueMatchesResponse["matches"];
   timestamp?: Date;
   type: "future" | "past";
   highlightTeamUuid?: string;
   uniqueLeague?: boolean;
+  ownedTeamUuids?: readonly string[];
 }) {
   const { data: samsTeams } = useSamsTeams();
   if (!matches || matches.length === 0) return null;
@@ -37,7 +55,9 @@ export default function Matches({
 
   // league data so that we can get the league name from the league id
   const ourTeams = samsTeams?.teams;
-  const ourTeamUuids = getOwnedSamsTeamUuids(ourTeams || []);
+  const ourTeamUuids = ownedTeamUuids
+    ? new Set(ownedTeamUuids)
+    : getOwnedSamsTeamUuids(ourTeams || []);
   const leagues = new Map<string, string>();
   for (const team of ourTeams || []) {
     if (team.leagueUuid && team.leagueName) leagues.set(team.leagueUuid, team.leagueName);
@@ -54,15 +74,16 @@ export default function Matches({
         <Stack gap={0}>
           {matches.map((match, index) => {
             const winnerId = match.results?.winner;
-            // determine if this is a win for the club/team
-            let winForClubOrTeam = Boolean(winnerId && winnerId === highlightTeamUuid);
-            if (!highlightTeamUuid)
-              winForClubOrTeam = Boolean(winnerId && ourTeamUuids.has(winnerId));
+            const winForClubOrTeam = isHighlightedSamsTeamWin(winnerId, {
+              highlightTeamUuid,
+              ownedTeamUuids: ourTeamUuids,
+              teams: ourTeams || [],
+            });
             // determine if the index is odd or even for alternating background colors
             const oddIndex = Boolean((isOddMatches ? index : index + 1) % 2 === 0);
             const team1 = match._embedded?.team1;
             const team2 = match._embedded?.team2;
-            const leagueName = match.leagueUuid && leagues.get(match.leagueUuid);
+            const seriesLabel = matchSeriesLabel(match, leagues, uniqueLeague);
             return (
               <Grid
                 key={match.uuid}
@@ -123,9 +144,9 @@ export default function Matches({
                         {team2?.name}
                       </Text>
                     </Text>
-                    {!uniqueLeague && leagueName && (
+                    {seriesLabel && (
                       <Text c="mvSand.7" size="sm">
-                        {leagueName}
+                        {seriesLabel}
                       </Text>
                     )}
                   </Stack>
@@ -182,7 +203,7 @@ export default function Matches({
           const oddIndex = Boolean((isOddMatches ? index : index + 1) % 2 === 0);
           const team1 = match._embedded?.team1;
           const team2 = match._embedded?.team2;
-          const leagueName = match.leagueUuid && leagues.get(match.leagueUuid);
+          const seriesLabel = matchSeriesLabel(match, leagues, uniqueLeague);
 
           return (
             <Grid
@@ -238,9 +259,9 @@ export default function Matches({
                       {team2?.name}
                     </Text>
                   </Text>
-                  {!uniqueLeague && leagueName && (
+                  {seriesLabel && (
                     <Text c="mvSand" size="sm">
-                      {leagueName}
+                      {seriesLabel}
                     </Text>
                   )}
                 </Stack>

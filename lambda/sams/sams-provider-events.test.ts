@@ -87,6 +87,364 @@ describe("processSamsProviderEvent", () => {
     repos = createMockRepos();
   });
 
+  it("persists Team.aliases on parent league teams without creating cup team rows", async () => {
+    repos.teams.listAll = vi.fn().mockResolvedValue([
+      {
+        uuid: "existing-mv",
+        sportsclubUuid: SEED_MV_CLUB.uuid,
+        seasonUuid: SEED_SEASON.uuid,
+        associationUuid: "assoc-1",
+        updatedAt: "2020-01-01T00:00:00.000Z",
+      },
+    ]);
+
+    await processSamsProviderEvent(
+      parseSamsEventFromSqsBody(
+        JSON.stringify({
+          detail: {
+            schemaVersion: "1.0.0",
+            eventId: "evt-aliases",
+            occurredAt: "2026-08-27T12:00:00.000Z",
+            source: "sams-provider",
+            type: SamsEventType.clubSeasonTeamsUpdated,
+            sourceSyncId: "sync-aliases",
+            snapshotVersion: "snap-aliases",
+            payload: {
+              club: { ...SEED_MV_CLUB, logoUrl: null },
+              season: { ...SEED_SEASON, current: true },
+              teams: [
+                {
+                  uuid: "league-team-1",
+                  name: "Markgräfler Volleys 1",
+                  slug: "markgraefler-volleys-1",
+                  leagueUuid: "league-1",
+                  leagueName: "Bezirksliga",
+                  aliases: [
+                    {
+                      uuid: "cup-alias-1",
+                      seasonUuid: SEED_SEASON.uuid,
+                      competitionUuid: "comp-pokal",
+                    },
+                  ],
+                },
+              ],
+              projectedAt: "2026-08-27T12:00:00.000Z",
+            },
+          },
+        }),
+      ),
+      repos,
+    );
+
+    expect(repos.teams.upsert).toHaveBeenCalledOnce();
+    const upserted = vi.mocked(repos.teams.upsert).mock.calls[0]?.[0];
+    expect(upserted?.uuid).toBe("league-team-1");
+    expect(upserted?.aliases).toEqual([
+      {
+        uuid: "cup-alias-1",
+        seasonUuid: SEED_SEASON.uuid,
+        competitionUuid: "comp-pokal",
+      },
+    ]);
+    const upsertedUuids = vi.mocked(repos.teams.upsert).mock.calls.map((call) => call[0].uuid);
+    expect(upsertedUuids).not.toContain("cup-alias-1");
+  });
+
+  it("indexes own and opponent cup team logos from competition schedule matches", async () => {
+    await processSamsProviderEvent(
+      parseSamsEventFromSqsBody(
+        JSON.stringify({
+          detail: {
+            schemaVersion: "1.0.0",
+            eventId: "evt-cup-schedule",
+            occurredAt: "2026-08-27T12:00:00.000Z",
+            source: "sams-provider",
+            type: SamsEventType.clubMatchScheduleUpdated,
+            sourceSyncId: "sync-cup",
+            snapshotVersion: "snap-cup",
+            payload: {
+              club: { ...SEED_MV_CLUB, logoUrl: null },
+              season: { ...SEED_SEASON, current: true },
+              matches: [
+                {
+                  uuid: "cup-match-1",
+                  date: "2026-10-15",
+                  time: "19:00",
+                  series: "competition",
+                  competitionUuid: "comp-pokal",
+                  competitionName: "Verbandspokal Herren",
+                  seasonUuid: SEED_SEASON.uuid,
+                  team1: {
+                    uuid: "cup-alias-home",
+                    name: "Markgräfler Volleys 1",
+                    sportsclubUuid: SEED_MV_CLUB.uuid,
+                    logoUrl: "https://cdn.example/home.svg",
+                  },
+                  team2: {
+                    uuid: "cup-opponent",
+                    name: "Gegner Pokal",
+                    sportsclubUuid: "opponent-club",
+                    logoUrl: "https://cdn.example/opp.svg",
+                  },
+                  hasResult: false,
+                },
+              ],
+              projectedAt: "2026-08-27T12:00:00.000Z",
+              cachedAt: "2026-08-27T12:00:00.000Z",
+              isStale: false,
+            },
+          },
+        }),
+      ),
+      repos,
+    );
+
+    expect(repos.schedules.replaceClubSchedule).toHaveBeenCalledOnce();
+    const schedule = vi.mocked(repos.schedules.replaceClubSchedule).mock.calls[0]?.[0];
+    expect(schedule?.matches[0]?.series).toBe("competition");
+    expect(schedule?.matches[0]?.competitionName).toBe("Verbandspokal Herren");
+
+    const teamLogoUuids = vi
+      .mocked(repos.teamLogos.upsert)
+      .mock.calls.map((call) => call[0].teamUuid)
+      .sort();
+    expect(teamLogoUuids).toEqual(["cup-alias-home", "cup-opponent"]);
+  });
+
+  it("preserves ranking-hydrated CDN team logos and club logoImageLink on schedule ingest", async () => {
+    const cdnLogo = "https://media.test.markgraefler-volleys.de/sams-logos/league-team.png";
+    repos.teamLogos.get = vi.fn().mockImplementation(async (teamUuid: string) => {
+      if (teamUuid === "league-team-home") {
+        return {
+          type: "teamlogo",
+          teamUuid,
+          logoUrl: cdnLogo,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          ttl: 1,
+        };
+      }
+      return null;
+    });
+    repos.clubs.getById = vi.fn().mockImplementation(async (sportsclubUuid: string) => {
+      if (sportsclubUuid === SEED_MV_CLUB.uuid) {
+        return {
+          type: "club",
+          sportsclubUuid,
+          name: SEED_MV_CLUB.name,
+          nameSlug: SEED_MV_CLUB.slug,
+          logoImageLink: "https://provider.example/existing-club.svg",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          ttl: 1,
+        };
+      }
+      return null;
+    });
+
+    await processSamsProviderEvent(
+      parseSamsEventFromSqsBody(
+        JSON.stringify({
+          detail: {
+            schemaVersion: "1.0.0",
+            eventId: "evt-preserve-cdn-schedule",
+            occurredAt: "2026-08-27T12:00:00.000Z",
+            source: "sams-provider",
+            type: SamsEventType.clubMatchScheduleUpdated,
+            sourceSyncId: "sync-preserve-cdn",
+            snapshotVersion: "snap-preserve-cdn",
+            payload: {
+              club: { ...SEED_MV_CLUB, logoUrl: null },
+              season: { ...SEED_SEASON, current: true },
+              matches: [
+                {
+                  uuid: "league-match-preserve",
+                  date: "2026-10-15",
+                  time: "19:00",
+                  series: "league",
+                  leagueUuid: "league-1",
+                  seasonUuid: SEED_SEASON.uuid,
+                  team1: {
+                    uuid: "league-team-home",
+                    name: "Markgräfler Volleys 1",
+                    sportsclubUuid: SEED_MV_CLUB.uuid,
+                    logoUrl: "https://provider.example/raw-home.svg",
+                  },
+                  team2: {
+                    uuid: "league-opponent",
+                    name: "Gegner",
+                    sportsclubUuid: "opponent-club",
+                    logoUrl: "https://provider.example/raw-opp.svg",
+                  },
+                  hasResult: false,
+                },
+              ],
+              projectedAt: "2026-08-27T12:00:00.000Z",
+              cachedAt: "2026-08-27T12:00:00.000Z",
+              isStale: false,
+            },
+          },
+        }),
+      ),
+      repos,
+    );
+
+    const teamLogoUpserts = vi.mocked(repos.teamLogos.upsert).mock.calls.map((call) => call[0]);
+    expect(teamLogoUpserts.map((entry) => entry.teamUuid)).toEqual(["league-opponent"]);
+    expect(teamLogoUpserts[0]?.logoUrl).toBe("https://provider.example/raw-opp.svg");
+    expect(repos.clubs.upsert).not.toHaveBeenCalled();
+  });
+
+  it("preserves CDN team logos on match-block ingest and indexes missing logos", async () => {
+    const cdnLogo = "https://media.test.markgraefler-volleys.de/sams-logos/cup-alias-home.png";
+    repos.teamLogos.get = vi.fn().mockImplementation(async (teamUuid: string) => {
+      if (teamUuid === "cup-alias-home") {
+        return {
+          type: "teamlogo",
+          teamUuid,
+          logoUrl: cdnLogo,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          ttl: 1,
+        };
+      }
+      return null;
+    });
+
+    await processSamsProviderEvent(
+      parseSamsEventFromSqsBody(
+        JSON.stringify({
+          detail: {
+            schemaVersion: "1.0.0",
+            eventId: "evt-preserve-cdn-block",
+            occurredAt: "2026-08-27T12:00:00.000Z",
+            source: "sams-provider",
+            type: SamsEventType.matchBlockUpdated,
+            sourceSyncId: "sync-preserve-cdn-block",
+            snapshotVersion: "snap-preserve-cdn-block",
+            payload: {
+              matchBlockId: "block-pokal-1",
+              series: "competition",
+              competitionUuid: "comp-pokal",
+              competitionName: "Verbandspokal Herren",
+              date: "2026-10-15",
+              refreshState: "fresh",
+              nextRefreshAfter: null,
+              matchUuids: ["cup-match-block"],
+              matches: [
+                {
+                  uuid: "cup-match-block",
+                  date: "2026-10-15",
+                  time: "19:00",
+                  series: "competition",
+                  competitionUuid: "comp-pokal",
+                  competitionName: "Verbandspokal Herren",
+                  seasonUuid: SEED_SEASON.uuid,
+                  team1: {
+                    uuid: "cup-alias-home",
+                    name: "Markgräfler Volleys 1",
+                    sportsclubUuid: SEED_MV_CLUB.uuid,
+                    logoUrl: "https://provider.example/raw-home.svg",
+                  },
+                  team2: {
+                    uuid: "cup-opponent",
+                    name: "Gegner Pokal",
+                    sportsclubUuid: "opponent-club",
+                    logoUrl: "https://provider.example/raw-opp.svg",
+                  },
+                  hasResult: false,
+                },
+              ],
+              cachedAt: "2026-08-27T12:00:00.000Z",
+              isStale: false,
+            },
+          },
+        }),
+      ),
+      repos,
+    );
+
+    const teamLogoUpserts = vi.mocked(repos.teamLogos.upsert).mock.calls.map((call) => call[0]);
+    expect([...new Set(teamLogoUpserts.map((entry) => entry.teamUuid))].sort()).toEqual([
+      "cup-opponent",
+    ]);
+    expect(teamLogoUpserts.every((entry) => entry.teamUuid !== "cup-alias-home")).toBe(true);
+    expect(teamLogoUpserts[0]?.logoUrl).toBe("https://provider.example/raw-opp.svg");
+  });
+
+  it("keeps the first match-side logo in a payload when later matches repeat the team", async () => {
+    await processSamsProviderEvent(
+      parseSamsEventFromSqsBody(
+        JSON.stringify({
+          detail: {
+            schemaVersion: "1.0.0",
+            eventId: "evt-first-logo",
+            occurredAt: "2026-08-27T12:00:00.000Z",
+            source: "sams-provider",
+            type: SamsEventType.clubMatchScheduleUpdated,
+            sourceSyncId: "sync-first-logo",
+            snapshotVersion: "snap-first-logo",
+            payload: {
+              club: { ...SEED_MV_CLUB, logoUrl: null },
+              season: { ...SEED_SEASON, current: true },
+              matches: [
+                {
+                  uuid: "match-first-logo",
+                  date: "2026-10-15",
+                  time: "19:00",
+                  series: "league",
+                  leagueUuid: "league-1",
+                  seasonUuid: SEED_SEASON.uuid,
+                  team1: {
+                    uuid: "league-team-home",
+                    name: "Markgräfler Volleys 1",
+                    sportsclubUuid: SEED_MV_CLUB.uuid,
+                    logoUrl: "https://provider.example/first.svg",
+                  },
+                  team2: {
+                    uuid: "league-opponent-a",
+                    name: "Gegner A",
+                    sportsclubUuid: "opponent-a",
+                    logoUrl: "https://provider.example/opp-a.svg",
+                  },
+                  hasResult: false,
+                },
+                {
+                  uuid: "match-second-logo",
+                  date: "2026-10-22",
+                  time: "19:00",
+                  series: "league",
+                  leagueUuid: "league-1",
+                  seasonUuid: SEED_SEASON.uuid,
+                  team1: {
+                    uuid: "league-opponent-b",
+                    name: "Gegner B",
+                    sportsclubUuid: "opponent-b",
+                    logoUrl: "https://provider.example/opp-b.svg",
+                  },
+                  team2: {
+                    uuid: "league-team-home",
+                    name: "Markgräfler Volleys 1",
+                    sportsclubUuid: SEED_MV_CLUB.uuid,
+                    logoUrl: "https://provider.example/second.svg",
+                  },
+                  hasResult: false,
+                },
+              ],
+              projectedAt: "2026-08-27T12:00:00.000Z",
+              cachedAt: "2026-08-27T12:00:00.000Z",
+              isStale: false,
+            },
+          },
+        }),
+      ),
+      repos,
+    );
+
+    const homeUpsert = vi
+      .mocked(repos.teamLogos.upsert)
+      .mock.calls.map((call) => call[0])
+      .find((entry) => entry.teamUuid === "league-team-home");
+    expect(homeUpsert?.logoUrl).toBe("https://provider.example/first.svg");
+  });
+
   it("upserts club-season teams and removes stale teams", async () => {
     repos.teams.listAll = vi.fn().mockResolvedValue([
       {
