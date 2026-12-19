@@ -165,6 +165,10 @@ async function replaceClubSeasonTeams(
   }
 }
 
+function isCloudfrontLogoUrl(url: string): boolean {
+  return MEDIA_CLOUDFRONT_URL.length > 0 && url.startsWith(MEDIA_CLOUDFRONT_URL);
+}
+
 /** Index logos for both own and opponent cup/league sides from synced match payloads. */
 async function upsertMatchSideLogos(
   repos: SamsRepositories,
@@ -179,26 +183,35 @@ async function upsertMatchSideLogos(
     for (const side of [match.team1, match.team2]) {
       const logoUrl = side.logoUrl ?? undefined;
       if (!logoUrl) continue;
-      teamLogoByUuid.set(side.uuid, logoUrl);
-      if (side.sportsclubUuid) {
+      // Keep the first logo seen for a side in this payload to avoid later-match flapping.
+      if (!teamLogoByUuid.has(side.uuid)) {
+        teamLogoByUuid.set(side.uuid, logoUrl);
+      }
+      if (side.sportsclubUuid && !clubLogoByUuid.has(side.sportsclubUuid)) {
         clubLogoByUuid.set(side.sportsclubUuid, logoUrl);
       }
     }
   }
 
   await Promise.all([
-    ...[...teamLogoByUuid.entries()].map(([teamUuid, logoUrl]) =>
-      repos.teamLogos.upsert({
+    ...[...teamLogoByUuid.entries()].map(async ([teamUuid, logoUrl]) => {
+      const existing = await repos.teamLogos.get(teamUuid);
+      // Keep ranking-hydrated CDN URLs and any already indexed logo.
+      if (existing?.logoUrl && isCloudfrontLogoUrl(existing.logoUrl)) return;
+      if (existing?.logoUrl) return;
+      await repos.teamLogos.upsert({
         teamUuid,
         logoUrl,
         updatedAt,
         ttl,
-      }),
-    ),
+      });
+    }),
     ...[...clubLogoByUuid.entries()].map(async ([sportsclubUuid, logoUrl]) => {
       const existingClub = await repos.clubs.getById(sportsclubUuid);
       if (!existingClub) return;
-      if (existingClub.logoImageLink === logoUrl) return;
+      // Ranking/club sync may already store a CDN path or provider logo; do not overwrite.
+      if (existingClub.logoS3Key) return;
+      if (existingClub.logoImageLink) return;
       await repos.clubs.upsert({
         ...existingClub,
         logoImageLink: logoUrl,
