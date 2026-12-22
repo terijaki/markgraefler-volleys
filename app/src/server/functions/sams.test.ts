@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveMatchSchema } from "@/lambda/sams/types";
 import { resolveSamsLiveMatchStartTimeMs } from "@webapp/utils/samsLiveMatchStartTime";
 import { resolveClubLogoUrl } from "@/utils/sams-club-logo";

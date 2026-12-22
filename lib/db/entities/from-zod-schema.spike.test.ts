@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 /**
  * Spike gate: tracks dynamodb-toolbox `fromZodSchema` viability with this repo's Zod v4 install.

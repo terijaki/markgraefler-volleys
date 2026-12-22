@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vite-plus/test";
+import { describe, expect, it, beforeEach } from "vitest";
 import { mockClient } from "aws-sdk-client-mock";
 import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { SamsScheduleProjectionRepository } from "./sams-schedule-projection-repository";

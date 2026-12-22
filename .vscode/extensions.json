@@ -2,6 +2,6 @@
   "recommendations": [
     "varlock.env-spec-language",
     "github.vscode-github-actions",
-    "voidzero.vite-plus-extension-pack"
+    "oven.bun-vscode"
   ]
 }

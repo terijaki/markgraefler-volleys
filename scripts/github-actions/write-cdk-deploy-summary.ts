@@ -59,7 +59,7 @@ if (environment !== "Production") {
   markdown += "\n### Cleanup\n\n";
   markdown +=
     "Feature-branch stacks are destroyed when the branch is deleted or the PR is closed.\n\n";
-  markdown += "```bash\nvp exec cdk destroy --all\n```\n";
+  markdown += "```bash\nbunx cdk destroy --all\n```\n";
 }
 
 writeSummary(`${markdown}\n`);

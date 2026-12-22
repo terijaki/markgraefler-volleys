@@ -13,7 +13,7 @@ Markgräfler Volleys consumes SAMS projection events from [`sams-provider`](http
 
 **Prod** receives real events from provider account `550271577754` (bus `sams-provider`, `eu-central-1`).
 
-**Dev** uses branch-scoped queues fed by `vp run db:seed:sams` after CDK deploy (CI on non-`main` branches).
+**Dev** uses branch-scoped queues fed by `bun run db:seed:sams` after CDK deploy (CI on non-`main` branches).
 
 ## Event contract
 
@@ -54,7 +54,7 @@ Team pages and ICS calendars query team schedule projections directly by team UU
 ## Dev seeding
 
 ```bash
-CDK_ENVIRONMENT=dev CDK_BRANCH_OVERWRITE=<branch> vp run db:seed:sams
+CDK_ENVIRONMENT=dev CDK_BRANCH_OVERWRITE=<branch> bun run db:seed:sams
 ```
 
 The script:

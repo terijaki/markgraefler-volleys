@@ -4,14 +4,15 @@ Source code for the [Markgräfler Volleys](https://markgraefler-volleys.de) webs
 
 ## Prerequisites
 
-- [Vite+](https://viteplus.dev/) — installs Bun automatically if absent
+- [Bun 1.5.0+](https://bun.com/) — package manager and native lint/fmt/check tooling
+- [Node.js 26+](https://nodejs.org/) — required by AWS CDK and some tooling
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) — for AWS access
 - [AWS CDK](https://docs.aws.amazon.com/cdk/v2/guide/getting-started.html) — for infrastructure deployments
 
 ## Getting started
 
 ```sh
-vp install
+bun install
 ```
 
 Create a `.env.local` file at the repo root with the following environment variables (ask a maintainer for the values):
@@ -72,24 +73,26 @@ export AWS_PROFILE=mv-dev
 export AWS_REGION=eu-central-1
 ```
 
-After this, all `vpr cdk:*` and `vpr db:seed:sams` commands will use your dev account automatically.
+After this, all `bun run cdk:*` and `bun run db:seed:sams` commands will use your dev account automatically.
 
 For prod operations, replace `mv-dev` with `mv-prod` in step 2.
 
 ## Common commands
 
 ```sh
-vp dev              # Start local dev server
-vp check            # Lint + typecheck
-vp test             # Run tests
-vpr verify          # Lint + typecheck + tests (full quality gate)
+bun run dev         # Start local dev server
+bun lint            # Lint
+bun fmt --check     # Format check
+bun check           # Typecheck
+bun run test        # Run Vitest unit tests
+bun run verify      # Lint + format check + typecheck + tests
 
-vpr db:seed:sams    # Trigger SAMS sync Lambdas (dev fixtures)
+bun run db:seed:sams # Trigger SAMS sync Lambdas (dev fixtures)
 
-vpr cdk:synth       # Synthesize CDK stacks (dev)
-vpr cdk:diff        # Show changes vs deployed (dev)
-vpr cdk:deploy:all  # Deploy all stacks (dev)
-vpr cdk:deploy:prod # Deploy all stacks (prod, requires mv-prod credentials)
+bun run cdk:synth:all # Synthesize CDK stacks (dev)
+bun run cdk:diff      # Show changes vs deployed (dev)
+bun run cdk:deploy:all # Deploy all stacks (dev)
+bun run cdk:deploy:prod # Deploy all stacks (prod, requires mv-prod credentials)
 ```
 
 ## Club content and images

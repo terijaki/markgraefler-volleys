@@ -35,10 +35,10 @@ Authenticate via AWS SSO first (see `docs/SETUP.md`).
 
 ```bash
 # 1. Deploy shared mail infrastructure
-vpr cdk:deploy:mail-infra
+bun run cdk:deploy:mail-infra
 
 # 2. Deploy branch mail processing (if not already deployed)
-vpr cdk:deploy:all
+bun run cdk:deploy:all
 
 # 3. Verify end-to-end (inbound alias forward)
 ```
@@ -61,10 +61,10 @@ Schedule a low-traffic window. MX TTL is 300s — allow ~5 minutes after DNS cha
 
 ```bash
 # Deploy mail infrastructure
-vpr cdk:deploy:mail-infra:prod
+bun run cdk:deploy:mail-infra:prod
 
 # Verify MailStack (re-deploy if needed)
-vpr cdk:deploy:prod
+bun run cdk:deploy:prod
 
 # Verify:
 # - Inbound proxy alias forward (e.g. trainer@, individual alias)
@@ -77,7 +77,7 @@ vpr cdk:deploy:prod
 ### Post-cutover validation
 
 ```bash
-vpr cdk:diff:mail-infra:prod   # expect zero drift
+bun run cdk:diff:mail-infra:prod   # expect zero drift
 ```
 
 ### Rollback

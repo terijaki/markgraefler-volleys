@@ -3,7 +3,7 @@
  * Build responsive image variants from `app/content-assets/` into
  * `app/public/content-images/` (gitignored). Skips unchanged sources via mtime.
  *
- * Invoked automatically by the Vite plugin on `vp dev` / `vp build`.
+ * Invoked automatically by the Vite plugin on `bun run dev` / `bun run build`.
  */
 
 import { createHash } from "node:crypto";

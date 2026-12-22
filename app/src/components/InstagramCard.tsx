@@ -67,7 +67,7 @@ export default function InstagramCard({ post, postIndex, isPortrait }: Instagram
     e.preventDefault();
     e.stopPropagation();
     if (videoRef.current?.paused) {
-      videoRef.current.play();
+      void videoRef.current.play().catch(() => {});
     }
   };
 

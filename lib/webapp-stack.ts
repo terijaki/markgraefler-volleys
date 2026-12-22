@@ -65,7 +65,7 @@ export class WebAppStack extends cdk.Stack {
 
     // Build the webapp once upfront so .output/server and .output/public exist
     if (!isCdkDestroy) {
-      execFileSync("vp", ["build"], {
+      execFileSync("bun", ["run", "build"], {
         cwd: process.cwd(),
         stdio: "inherit",
       });

@@ -264,7 +264,7 @@ export function flattenPngOntoWhite(png: Uint8Array): Buffer {
 /**
  * Generate a JPEG variant resized to the given width.
  * Transparent sources are flattened onto white first — Bun.Image's `.jpeg()`
- * has no background option in bun@1.4.4, so RGBA→JPEG would otherwise become
+ * has no background option in bun@1.5.0, so RGBA→JPEG would otherwise become
  * opaque black wherever RGB was (0,0,0) and shape lived in alpha.
  */
 export async function generateJpegVariant(input: Uint8Array, width: number): Promise<Buffer> {

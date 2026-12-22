@@ -30,7 +30,7 @@ export default function EntityNotFound({
       setProgress(percent);
       if (elapsed >= DURATION) {
         clearInterval(interval);
-        router.navigate({ to: "/" });
+        void router.navigate({ to: "/" });
       }
     }, UPDATE_SPEED);
     return () => clearInterval(interval);

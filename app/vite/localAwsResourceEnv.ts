@@ -1,4 +1,4 @@
-import type { PluginOption } from "vite-plus";
+import type { PluginOption } from "vite";
 import {
   SOCIAL_TABLE_ENV_VAR,
   computeSocialTableName,
