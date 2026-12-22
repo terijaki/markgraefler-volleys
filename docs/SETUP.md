@@ -4,7 +4,7 @@ Source code for the [Markgräfler Volleys](https://markgraefler-volleys.de) webs
 
 ## Prerequisites
 
-- [Bun 1.5.0+](https://bun.com/) — package manager and native lint/fmt/check tooling
+- [Bun](https://bun.com/) `1.5.0` — package manager and native lint/fmt/check tooling (pinned in `.bun-version`)
 - [Node.js 26+](https://nodejs.org/) — required by AWS CDK and some tooling
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) — for AWS access
 - [AWS CDK](https://docs.aws.amazon.com/cdk/v2/guide/getting-started.html) — for infrastructure deployments

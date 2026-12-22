@@ -1,11 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 
-/** package.json is the canonical Bun version file. Tooling reads `packageManager`. */
-export const CANONICAL_BUN_VERSION_FILE = "package.json";
+/** `.bun-version` is the canonical Bun version file. */
+export const CANONICAL_BUN_VERSION_FILE = ".bun-version";
 
 const PACKAGE_MANAGER_BUN = /^bun@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+[0-9A-Za-z.-]+)?$/;
 const VERSION = String.raw`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`;
+const BUN_VERSION_LINE = new RegExp(String.raw`^${VERSION}$`);
 
 const PIN_PATTERNS: ReadonlyArray<{ pin: string; source: string }> = [
   { pin: "bun@", source: String.raw`(?<![\w.-])bun@${VERSION}` },
@@ -51,6 +52,10 @@ const SKIP_DIRS = new Set([
   ".cache",
 ]);
 
+const SETUP_BUN_USES = /^\s*-\s+uses:\s*oven-sh\/setup-bun@\S+\s*$/;
+const BUN_VERSION_FILE_PIN = /bun-version-file\s*:\s*["']?\.bun-version["']?\s*$/;
+const HARDCODED_BUN_VERSION_KEY = /^\s*bun-version\s*:/;
+
 export type BunVersionDrift = {
   file: string;
   line: number;
@@ -58,12 +63,20 @@ export type BunVersionDrift = {
   version: string;
 };
 
+export function canonicalBunVersionFromBunVersionFile(text: string): string {
+  const version = text.trim();
+  if (!BUN_VERSION_LINE.test(version)) {
+    throw new Error(
+      `${CANONICAL_BUN_VERSION_FILE} is the canonical Bun version file and must contain a Bun version.`,
+    );
+  }
+  return version;
+}
+
 export function canonicalBunVersionFromPackageManager(packageManager: string): string {
   const version = PACKAGE_MANAGER_BUN.exec(packageManager)?.[1];
   if (!version) {
-    throw new Error(
-      `${CANONICAL_BUN_VERSION_FILE} is the canonical Bun version file and must set packageManager to "bun@<version>".`,
-    );
+    throw new Error(`package.json packageManager must be "bun@<version>".`);
   }
   return version;
 }
@@ -71,9 +84,7 @@ export function canonicalBunVersionFromPackageManager(packageManager: string): s
 export function canonicalBunVersionFromPackageJsonText(text: string): string {
   const packageManager = /"packageManager"\s*:\s*"([^"]+)"/.exec(text)?.[1];
   if (!packageManager) {
-    throw new Error(
-      `${CANONICAL_BUN_VERSION_FILE} is the canonical Bun version file and must set packageManager to "bun@<version>".`,
-    );
+    throw new Error(`package.json must set packageManager to "bun@<version>".`);
   }
   return canonicalBunVersionFromPackageManager(packageManager);
 }
@@ -106,7 +117,7 @@ export function hardcodedBunVersionsInText(
     const pattern = new RegExp(source, "g");
     for (const match of text.matchAll(pattern)) {
       const index = match.index ?? 0;
-      if (pin === "bun@" && isCanonicalPackageManagerPin(text, index)) continue;
+      if (pin === "bun@" && isPackageManagerPin(text, index)) continue;
       const version = match[1];
       if (!version) continue;
       record(hits, seen, file, text, index, pin, version, canonical);
@@ -116,21 +127,103 @@ export function hardcodedBunVersionsInText(
   return hits;
 }
 
+export function setupBunPinIssuesInWorkflow(file: string, text: string): BunVersionDrift[] {
+  const issues: BunVersionDrift[] = [];
+  const lines = text.split("\n");
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !SETUP_BUN_USES.test(line)) continue;
+
+    const stepIndent = line.search(/\S/);
+    const body: string[] = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      const bodyLine = lines[j];
+      if (bodyLine === undefined) break;
+      if (bodyLine.trim() === "") {
+        body.push(bodyLine);
+        continue;
+      }
+      const indent = bodyLine.search(/\S/);
+      if (indent <= stepIndent) break;
+      body.push(bodyLine);
+    }
+
+    const hasVersionFile = body.some((entry) => BUN_VERSION_FILE_PIN.test(entry));
+    const hardcodedLine = body.findIndex((entry) => HARDCODED_BUN_VERSION_KEY.test(entry));
+
+    if (hardcodedLine >= 0) {
+      issues.push({
+        file,
+        line: i + 1 + 1 + hardcodedLine,
+        pin: "bun-version",
+        version: "hardcoded (use bun-version-file: .bun-version)",
+      });
+    }
+    if (!hasVersionFile) {
+      issues.push({
+        file,
+        line: i + 1,
+        pin: "bun-version-file",
+        version: "missing (expected .bun-version)",
+      });
+    }
+  }
+
+  return issues;
+}
+
 export function collectBunVersionDrift(repoRoot: string): {
   canonical: string;
   drift: BunVersionDrift[];
 } {
-  const packageJsonPath = join(repoRoot, CANONICAL_BUN_VERSION_FILE);
-  const canonical = canonicalBunVersionFromPackageJsonText(readFileSync(packageJsonPath, "utf8"));
+  const bunVersionPath = join(repoRoot, CANONICAL_BUN_VERSION_FILE);
+  if (!existsSync(bunVersionPath)) {
+    throw new Error(
+      `${CANONICAL_BUN_VERSION_FILE} is the canonical Bun version file and must contain a Bun version.`,
+    );
+  }
+  const canonical = canonicalBunVersionFromBunVersionFile(readFileSync(bunVersionPath, "utf8"));
+
+  const packageJsonPath = join(repoRoot, "package.json");
+  const packageJsonText = readFileSync(packageJsonPath, "utf8");
+  const packageManagerVersion = canonicalBunVersionFromPackageJsonText(packageJsonText);
+
+  const drift: BunVersionDrift[] = [];
+  if (packageManagerVersion !== canonical) {
+    const index = packageJsonText.indexOf(`"packageManager"`);
+    drift.push({
+      file: "package.json",
+      line: index >= 0 ? lineNumber(packageJsonText, index) : 1,
+      pin: "packageManager",
+      version: packageManagerVersion,
+    });
+  }
+
   const files: string[] = [];
   walk(repoRoot, files);
 
-  const drift: BunVersionDrift[] = [];
   for (const file of files) {
     const text = readFileSync(file, "utf8");
     if (text.includes("\0")) continue;
     const relativePath = relative(repoRoot, file);
+    if (relativePath === CANONICAL_BUN_VERSION_FILE) continue;
     drift.push(...hardcodedBunVersionsInText(relativePath, text, canonical));
+    if (
+      relativePath.startsWith(join(".github", "workflows") + "/") ||
+      relativePath.startsWith(".github/workflows/")
+    ) {
+      drift.push(...setupBunPinIssuesInWorkflow(relativePath, text));
+    }
+  }
+
+  const environmentPath = join(repoRoot, ".cursor", "environment.json");
+  if (existsSync(environmentPath)) {
+    const relativePath = relative(repoRoot, environmentPath);
+    if (!files.includes(environmentPath)) {
+      const text = readFileSync(environmentPath, "utf8");
+      drift.push(...hardcodedBunVersionsInText(relativePath, text, canonical));
+    }
   }
 
   drift.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
@@ -138,7 +231,7 @@ export function collectBunVersionDrift(repoRoot: string): {
 }
 
 export function formatBunVersionDrift(canonical: string, drift: BunVersionDrift[]): string {
-  const header = `Bun version drift: hard-coded Bun version disagrees with ${CANONICAL_BUN_VERSION_FILE} (canonical file; packageManager is bun@${canonical}).`;
+  const header = `Bun version drift: hard-coded Bun version disagrees with ${CANONICAL_BUN_VERSION_FILE} (canonical file; version is ${canonical}).`;
   const details = drift.map((hit) => `  ${hit.file}:${hit.line} ${hit.pin} is ${hit.version}`);
   return [header, ...details].join("\n");
 }
@@ -161,7 +254,7 @@ function record(
   hits.push({ file, line, pin, version });
 }
 
-function isCanonicalPackageManagerPin(text: string, index: number): boolean {
+function isPackageManagerPin(text: string, index: number): boolean {
   const before = text.slice(Math.max(0, index - 40), index);
   return /"packageManager"\s*:\s*"$/.test(before);
 }
