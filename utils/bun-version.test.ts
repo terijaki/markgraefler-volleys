@@ -6,6 +6,7 @@ import {
   collectBunVersionDrift,
   formatBunVersionDrift,
   hardcodedBunVersionsInText,
+  isGithubWorkflowYamlPath,
   setupBunPinIssuesInWorkflow,
 } from "./bun-version";
 
@@ -137,5 +138,68 @@ describe("Bun version drift", () => {
         version: "missing (expected .bun-version)",
       },
     ]);
+
+    const named = [
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - name: Setup Bun",
+      "        uses: oven-sh/setup-bun@v2",
+      "        with:",
+      "          bun-version-file: .bun-version",
+      "",
+    ].join("\n");
+    expect(setupBunPinIssuesInWorkflow(".github/workflows/named.yml", named)).toEqual([]);
+
+    const namedHardcoded = [
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - name: Setup Bun",
+      "        uses: oven-sh/setup-bun@v2",
+      "        with:",
+      '          bun-version: "1.5.0"',
+      "",
+    ].join("\n");
+    expect(setupBunPinIssuesInWorkflow(".github/workflows/named-bad.yml", namedHardcoded)).toEqual([
+      {
+        file: ".github/workflows/named-bad.yml",
+        line: 7,
+        pin: "bun-version",
+        version: "hardcoded (use bun-version-file: .bun-version)",
+      },
+      {
+        file: ".github/workflows/named-bad.yml",
+        line: 5,
+        pin: "bun-version-file",
+        version: "missing (expected .bun-version)",
+      },
+    ]);
+
+    const namedMissing = [
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - name: Setup Bun",
+      "        uses: oven-sh/setup-bun@v2",
+      "      - run: bun install",
+      "",
+    ].join("\n");
+    expect(
+      setupBunPinIssuesInWorkflow(".github/workflows/named-missing.yml", namedMissing),
+    ).toEqual([
+      {
+        file: ".github/workflows/named-missing.yml",
+        line: 5,
+        pin: "bun-version-file",
+        version: "missing (expected .bun-version)",
+      },
+    ]);
+  });
+
+  it("treats backslash-separated workflow paths as GitHub workflow files", () => {
+    expect(isGithubWorkflowYamlPath(".github\\workflows\\cdk-deploy.yml")).toBe(true);
+    expect(isGithubWorkflowYamlPath(".github/workflows/cdk-deploy.yml")).toBe(true);
+    expect(isGithubWorkflowYamlPath("utils\\bun-version.ts")).toBe(false);
   });
 });

@@ -52,9 +52,11 @@ const SKIP_DIRS = new Set([
   ".cache",
 ]);
 
-const SETUP_BUN_USES = /^\s*-\s+uses:\s*oven-sh\/setup-bun@\S+\s*$/;
+const SETUP_BUN_USES = /^\s*(?:-\s+)?uses:\s*["']?oven-sh\/setup-bun@\S+/;
+const STEP_LIST_ITEM = /^\s*-\s+/;
 const BUN_VERSION_FILE_PIN = /bun-version-file\s*:\s*["']?\.bun-version["']?\s*$/;
 const HARDCODED_BUN_VERSION_KEY = /^\s*bun-version\s*:/;
+const WORKFLOW_YML = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 
 export type BunVersionDrift = {
   file: string;
@@ -127,6 +129,10 @@ export function hardcodedBunVersionsInText(
   return hits;
 }
 
+export function isGithubWorkflowYamlPath(relativePath: string): boolean {
+  return WORKFLOW_YML.test(toPosixPath(relativePath));
+}
+
 export function setupBunPinIssuesInWorkflow(file: string, text: string): BunVersionDrift[] {
   const issues: BunVersionDrift[] = [];
   const lines = text.split("\n");
@@ -135,9 +141,12 @@ export function setupBunPinIssuesInWorkflow(file: string, text: string): BunVers
     const line = lines[i];
     if (!line || !SETUP_BUN_USES.test(line)) continue;
 
-    const stepIndent = line.search(/\S/);
+    const stepStart = setupBunStepStartIndex(lines, i);
+    const stepLine = lines[stepStart];
+    if (!stepLine) continue;
+    const stepIndent = stepLine.search(/\S/);
     const body: string[] = [];
-    for (let j = i + 1; j < lines.length; j++) {
+    for (let j = stepStart + 1; j < lines.length; j++) {
       const bodyLine = lines[j];
       if (bodyLine === undefined) break;
       if (bodyLine.trim() === "") {
@@ -149,13 +158,14 @@ export function setupBunPinIssuesInWorkflow(file: string, text: string): BunVers
       body.push(bodyLine);
     }
 
-    const hasVersionFile = body.some((entry) => BUN_VERSION_FILE_PIN.test(entry));
-    const hardcodedLine = body.findIndex((entry) => HARDCODED_BUN_VERSION_KEY.test(entry));
+    const stepLines = [stepLine, ...body];
+    const hasVersionFile = stepLines.some((entry) => BUN_VERSION_FILE_PIN.test(entry));
+    const hardcodedOffset = stepLines.findIndex((entry) => HARDCODED_BUN_VERSION_KEY.test(entry));
 
-    if (hardcodedLine >= 0) {
+    if (hardcodedOffset >= 0) {
       issues.push({
         file,
-        line: i + 1 + 1 + hardcodedLine,
+        line: stepStart + 1 + hardcodedOffset,
         pin: "bun-version",
         version: "hardcoded (use bun-version-file: .bun-version)",
       });
@@ -206,20 +216,17 @@ export function collectBunVersionDrift(repoRoot: string): {
   for (const file of files) {
     const text = readFileSync(file, "utf8");
     if (text.includes("\0")) continue;
-    const relativePath = relative(repoRoot, file);
+    const relativePath = toPosixPath(relative(repoRoot, file));
     if (relativePath === CANONICAL_BUN_VERSION_FILE) continue;
     drift.push(...hardcodedBunVersionsInText(relativePath, text, canonical));
-    if (
-      relativePath.startsWith(join(".github", "workflows") + "/") ||
-      relativePath.startsWith(".github/workflows/")
-    ) {
+    if (isGithubWorkflowYamlPath(relativePath)) {
       drift.push(...setupBunPinIssuesInWorkflow(relativePath, text));
     }
   }
 
   const environmentPath = join(repoRoot, ".cursor", "environment.json");
   if (existsSync(environmentPath)) {
-    const relativePath = relative(repoRoot, environmentPath);
+    const relativePath = toPosixPath(relative(repoRoot, environmentPath));
     if (!files.includes(environmentPath)) {
       const text = readFileSync(environmentPath, "utf8");
       drift.push(...hardcodedBunVersionsInText(relativePath, text, canonical));
@@ -257,6 +264,21 @@ function record(
 function isPackageManagerPin(text: string, index: number): boolean {
   const before = text.slice(Math.max(0, index - 40), index);
   return /"packageManager"\s*:\s*"$/.test(before);
+}
+
+function toPosixPath(file: string): string {
+  return file.replaceAll("\\", "/");
+}
+
+function setupBunStepStartIndex(lines: string[], usesIndex: number): number {
+  const usesLine = lines[usesIndex];
+  if (usesLine && STEP_LIST_ITEM.test(usesLine)) return usesIndex;
+  for (let i = usesIndex - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!line || line.trim() === "") continue;
+    if (STEP_LIST_ITEM.test(line)) return i;
+  }
+  return usesIndex;
 }
 
 function lineNumber(text: string, index: number): number {
