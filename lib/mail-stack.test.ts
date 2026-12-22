@@ -1,5 +1,5 @@
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { computeMailInboundBucketName } from "./mail-env";
 import { MailStack } from "./mail-stack";
 import { createTestApp } from "./test-helpers";
@@ -9,25 +9,28 @@ const testEnv = {
   region: "eu-central-1",
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function getPolicyStatements(template: Template): Array<Record<string, unknown>> {
   const policies = template.findResources("AWS::IAM::Policy");
 
   return Object.values(policies).flatMap((policy) => {
-    const statement = (policy as { Properties?: { PolicyDocument?: { Statement?: unknown } } })
-      .Properties?.PolicyDocument?.Statement;
+    const properties = isRecord(policy) ? policy.Properties : undefined;
+    const policyDocument = isRecord(properties) ? properties.PolicyDocument : undefined;
+    const statements = isRecord(policyDocument) ? policyDocument.Statement : undefined;
 
-    if (!statement) {
+    if (!statements) {
       return [];
     }
 
-    if (Array.isArray(statement)) {
-      return statement.filter((entry): entry is Record<string, unknown> => {
-        return typeof entry === "object" && entry !== null;
-      });
+    if (Array.isArray(statements)) {
+      return statements.filter(isRecord);
     }
 
-    if (typeof statement === "object" && statement !== null) {
-      return [statement as Record<string, unknown>];
+    if (isRecord(statements)) {
+      return [statements];
     }
 
     return [];

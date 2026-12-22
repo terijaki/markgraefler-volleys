@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 const mockTeamLogoGet = vi.fn();
 const mockRankingGet = vi.fn();
@@ -7,7 +7,7 @@ const mockGetAllSamsTeams = vi.fn();
 const mockGetSamsClubBySportsclubUuid = vi.fn();
 const mockGetSamsClubByNameSlug = vi.fn();
 
-vi.mock("@/lib/db/repositories", async (importOriginal) => {
+void vi.mock("@/lib/db/repositories", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/db/repositories")>();
   return {
     ...actual,
@@ -22,7 +22,7 @@ vi.mock("@/lib/db/repositories", async (importOriginal) => {
   };
 });
 
-vi.mock("../queries", async (importOriginal) => {
+void vi.mock("../queries", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../queries")>();
   return {
     ...actual,

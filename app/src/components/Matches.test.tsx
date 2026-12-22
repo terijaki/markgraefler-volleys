@@ -1,12 +1,12 @@
 import { MantineProvider } from "@mantine/core";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LeagueMatch } from "@/lambda/sams/types";
 import { theme } from "@webapp/lib/theme";
 import Matches from "./Matches";
 
-vi.mock("../hooks/dataQueries", () => ({
+void vi.mock("../hooks/dataQueries", () => ({
   useSamsTeams: () => ({
     data: {
       teams: [

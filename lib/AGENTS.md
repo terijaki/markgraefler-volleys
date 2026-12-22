@@ -61,4 +61,4 @@ The webapp uses **TanStack React Start server functions** instead of tRPC. All d
 
 - Stack unit tests live alongside stack files (e.g., `lib/sams-stack.test.ts`).
 - Use `aws-sdk-client-mock` for AWS SDK calls in tests.
-- Run tests: `bun run test`
+- Run tests: `bun test`

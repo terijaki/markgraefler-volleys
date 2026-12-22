@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { LiveMatchSchema } from "@/lambda/sams/types";
 import { resolveSamsLiveMatchStartTimeMs } from "@webapp/utils/samsLiveMatchStartTime";
 import { resolveClubLogoUrl } from "@/utils/sams-club-logo";

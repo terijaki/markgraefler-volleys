@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import * as route53 from "aws-cdk-lib/aws-route53";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { SOCIAL_TABLE_ENV_VAR } from "./db/env";
 import { createTestApp } from "./test-helpers";
 
@@ -16,7 +16,7 @@ const testEnv = {
 };
 let cleanupOutputFixtures = () => {};
 
-vi.mock("node:child_process", async () => {
+void vi.mock("node:child_process", async () => {
   const actual = await vi.importActual<typeof import("node:child_process")>("node:child_process");
   return {
     ...actual,

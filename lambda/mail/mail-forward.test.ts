@@ -10,7 +10,7 @@
  *   - MIME rewrite: From rewritten, Reply-To added
  */
 
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "bun:test";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { mockClient } from "aws-sdk-client-mock";
@@ -21,7 +21,7 @@ process.env.FORWARD_FROM_EMAIL = "postmaster@markgraefler-volleys.de";
 process.env.RECIPIENT_DOMAIN = "markgraefler-volleys.de";
 process.env.BRANCH_NAME = "";
 
-vi.mock("../utils/sentry", () => ({
+void vi.mock("../utils/sentry", () => ({
   Sentry: {
     addBreadcrumb: vi.fn(),
     captureException: vi.fn(),
@@ -116,12 +116,12 @@ const {
   };
 });
 
-vi.mock("@/app/src/content/members", () => ({
+void vi.mock("@/app/src/content/members", () => ({
   getMember: (slug: string) => membersBySlug.get(slug) ?? null,
   listTrainerSlugs: () => [...trainerSlugs],
 }));
 
-vi.mock("./member-emails-ssm", async () => {
+void vi.mock("./member-emails-ssm", async () => {
   const actual = await vi.importActual<typeof import("./member-emails-ssm")>("./member-emails-ssm");
   return {
     ...actual,
@@ -197,10 +197,7 @@ describe("mail-forward Lambda", () => {
     test("silently drops when proxyEmail slug is not in content", async () => {
       resetSyntheticDirectory();
 
-      const result = await handler(
-        makeEvent("emails/test-unknown.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/test-unknown.eml"), mockLambdaContext);
 
       expect(getForwardCalls()).toHaveLength(0);
       expect(result).toMatchObject({ statusCode: 200, body: expect.stringContaining("dropped") });
@@ -213,10 +210,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: undefined,
       });
 
-      const result = await handler(
-        makeEvent("emails/test-no-private.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/test-no-private.eml"), mockLambdaContext);
 
       expect(getForwardCalls()).toHaveLength(0);
       expect(result).toMatchObject({ statusCode: 200, body: expect.stringContaining("dropped") });
@@ -231,7 +225,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max@example.com",
       });
 
-      const result = await handler(makeEvent("emails/test-match.eml"), mockLambdaContext as never);
+      const result = await handler(makeEvent("emails/test-match.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(1);
@@ -247,7 +241,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max@example.com",
       });
 
-      await handler(makeEvent("emails/rewrite-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/rewrite-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -279,7 +273,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/dkim-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/dkim-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -311,7 +305,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/return-path-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/return-path-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -349,7 +343,7 @@ describe("mail-forward Lambda", () => {
       const { handler: branchHandler } = await import("./mail-forward");
       const result = await (branchHandler as MailForwardHandler)(
         makeEvent("emails/test-dev-branch.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       const sesCalls = getForwardCalls();
@@ -383,7 +377,7 @@ describe("mail-forward Lambda", () => {
       const { handler: devHandler } = await import("./mail-forward");
       const result = await (devHandler as MailForwardHandler)(
         makeEvent("emails/test-dev-domain.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       const sesCalls = getForwardCalls();
@@ -411,7 +405,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/reply-to-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/reply-to-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -439,7 +433,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/reply-to-comma-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/reply-to-comma-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -470,7 +464,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/replace-reply-to-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/replace-reply-to-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -503,7 +497,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/strip-cc-bcc-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/strip-cc-bcc-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -519,7 +513,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: " max@example.com ",
       });
 
-      await handler(makeEvent("emails/trim-target-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/trim-target-test.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(1);
@@ -533,7 +527,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max @example.com",
       });
 
-      await handler(makeEvent("emails/internal-whitespace-target.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/internal-whitespace-target.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(1);
@@ -563,7 +557,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/folded-to-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/folded-to-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -581,7 +575,7 @@ describe("mail-forward Lambda", () => {
 
       const result = await handler(
         makeEvent("emails/invalid-private-email.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       expect(getForwardCalls()).toHaveLength(0);
@@ -644,7 +638,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/from-display-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/from-display-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -672,7 +666,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/rfc2047-from-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/rfc2047-from-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -702,7 +696,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/rfc2047-reply-to-sanitize.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/rfc2047-reply-to-sanitize.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -726,7 +720,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/question-mark-reply-to.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/question-mark-reply-to.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -754,7 +748,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/long-unicode-reply-to.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/long-unicode-reply-to.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -783,7 +777,7 @@ describe("mail-forward Lambda", () => {
         } as never,
       });
 
-      await handler(makeEvent("emails/unicode-reply-to-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/unicode-reply-to-test.eml"), mockLambdaContext);
 
       const rawMime = Buffer.from(
         getForwardCalls()[0].args[0].input.Content!.Raw!.Data!,
@@ -801,7 +795,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max@example.com",
       });
 
-      await handler(makeEvent("emails/from-api-sanitize-test.eml"), mockLambdaContext as never);
+      await handler(makeEvent("emails/from-api-sanitize-test.eml"), mockLambdaContext);
 
       expect(getForwardCalls()[0].args[0].input.FromEmailAddress).toBe(
         "postmaster@markgraefler-volleys.de",
@@ -831,7 +825,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "erika@example.com",
       });
 
-      const result = await handler(makeEvent("emails/multi-to.eml"), mockLambdaContext as never);
+      const result = await handler(makeEvent("emails/multi-to.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(2);
@@ -859,10 +853,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max@example.com",
       });
 
-      const result = await handler(
-        makeEvent("emails/multi-to-dedupe.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/multi-to-dedupe.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(1);
@@ -893,10 +884,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "erika@example.com",
       });
 
-      const result = await handler(
-        makeEvent("emails/multi-to-original-to.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/multi-to-original-to.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(1);
@@ -959,7 +947,7 @@ describe("mail-forward Lambda", () => {
 
         const result = await handler(
           makeEvent(`emails/ses-copy-${alias.id}.eml`),
-          mockLambdaContext as never,
+          mockLambdaContext,
         );
 
         expect(result).toMatchObject({ statusCode: 200, body: "forwarded: 1" });
@@ -1000,10 +988,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "erika@example.com",
       });
 
-      const result = await handler(
-        makeEvent("emails/spoofed-received-for.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/spoofed-received-for.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(2);
@@ -1016,10 +1001,7 @@ describe("mail-forward Lambda", () => {
 
   describe("event parsing", () => {
     test("skips events that do not match S3 ObjectCreated shape", async () => {
-      const result = await handler(
-        { source: "aws.not-s3", detail: {} },
-        mockLambdaContext as never,
-      );
+      const result = await handler({ source: "aws.not-s3", detail: {} }, mockLambdaContext);
 
       expect(s3Mock.commandCalls(GetObjectCommand)).toHaveLength(0);
       expect(result).toMatchObject({ statusCode: 200, body: expect.stringContaining("skipped") });
@@ -1048,10 +1030,7 @@ describe("mail-forward Lambda", () => {
         privateEmail: "max@example.com",
       });
 
-      const result = await handler(
-        makeEvent("emails/larger-than-v1-limit.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/larger-than-v1-limit.eml"), mockLambdaContext);
 
       expect(getNotificationCalls()).toHaveLength(0);
       expect(getForwardCalls()).toHaveLength(1);
@@ -1085,7 +1064,7 @@ describe("mail-forward Lambda", () => {
           } as never,
         });
 
-      const result = await handler(makeEvent("emails/oversized.eml"), mockLambdaContext as never);
+      const result = await handler(makeEvent("emails/oversized.eml"), mockLambdaContext);
 
       const notifyCalls = getNotificationCalls();
       expect(notifyCalls).toHaveLength(1);
@@ -1122,7 +1101,7 @@ describe("mail-forward Lambda", () => {
 
       const result = await handler(
         makeEvent("emails/oversized-missing-sender.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       expect(getNotificationCalls()).toHaveLength(0);
@@ -1147,10 +1126,7 @@ describe("mail-forward Lambda", () => {
         seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
       }
 
-      const result = await handler(
-        makeEvent("emails/trainer-empty.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/trainer-empty.eml"), mockLambdaContext);
 
       expect(getForwardCalls()).toHaveLength(0);
       expect(result).toMatchObject({ statusCode: 200, body: expect.stringContaining("dropped") });
@@ -1174,10 +1150,7 @@ describe("mail-forward Lambda", () => {
         seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
       }
 
-      const result = await handler(
-        makeEvent("emails/trainer-group.eml"),
-        mockLambdaContext as never,
-      );
+      const result = await handler(makeEvent("emails/trainer-group.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(2);
@@ -1202,7 +1175,7 @@ describe("mail-forward Lambda", () => {
 
       const result = await handler(
         makeEvent("emails/trainer-dedupe-sanitize.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       expect(getForwardCalls()).toHaveLength(1);
@@ -1227,7 +1200,7 @@ describe("mail-forward Lambda", () => {
 
       const result = await handler(
         makeEvent("emails/trainer-invalid-member.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       const sesCalls = getForwardCalls();
@@ -1255,7 +1228,7 @@ describe("mail-forward Lambda", () => {
 
       const result = await handler(
         makeEvent("emails/trainer-partial-failure.eml"),
-        mockLambdaContext as never,
+        mockLambdaContext,
       );
 
       expect(getForwardCalls()).toHaveLength(2);
@@ -1298,7 +1271,7 @@ describe("mail-forward Lambda", () => {
         seedMember({ slug: item.id, isTrainer: true, privateEmail: item.privateEmail });
       }
 
-      const result = await handler(makeEvent("emails/info-group.eml"), mockLambdaContext as never);
+      const result = await handler(makeEvent("emails/info-group.eml"), mockLambdaContext);
 
       const sesCalls = getForwardCalls();
       expect(sesCalls).toHaveLength(2);

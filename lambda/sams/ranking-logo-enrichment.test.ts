@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import type { LeagueRankingEntry } from "sams-provider-events";
 
-vi.mock("./club-logo-upload", () => ({
+void vi.mock("./club-logo-upload", () => ({
   uploadClubLogoToS3: vi.fn(),
 }));
 

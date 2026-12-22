@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { fixtureImageUrl } from "./fixture-image";
 import { fetchSeedImageBytes } from "./fetch-seed-image";
 

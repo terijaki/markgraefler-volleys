@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { IMAGE_VARIANTS } from "@utils/image-config";
 import {
   CONTENT_IMAGES_PUBLIC_PREFIX,

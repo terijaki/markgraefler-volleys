@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import packageJson from "../package.json";
 import { canonicalBunVersionFromPackageManager } from "./bun-version";
 import {
@@ -11,7 +11,7 @@ import {
 describe("Bun runtime", () => {
   it("reads the runtime version from package.json packageManager", () => {
     expect(BUN_VERSION).toBe(canonicalBunVersionFromPackageManager(packageJson.packageManager));
-    expect(packageJson.devDependencies["bun-types"]).toBe(BUN_VERSION);
+    expect(packageJson.devDependencies["@types/bun"]).toBe(BUN_VERSION);
   });
 
   it("points the layer download, Docker image, and SSM name at the runtime version", () => {

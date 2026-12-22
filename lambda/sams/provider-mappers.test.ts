@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { LeagueMatchesResponseSchema } from "./types";
 import {
   buildMockSamsProviderSqsBody,
@@ -124,10 +124,10 @@ describe("mapProviderRankingEntry", () => {
 
     const entry = event.payload.entries[0];
     expect(entry).toBeDefined();
-    const mapped = mapProviderRankingEntry(entry!);
+    const mapped = mapProviderRankingEntry(entry);
 
     const parsed = samsProjectionRankingEntrySchema.parse(mapped);
-    expect(parsed.sportsclubUuid).toBe(entry!.sportsclubUuid);
-    expect(parsed.logoUrl).toBe(entry!.logoUrl ?? undefined);
+    expect(parsed.sportsclubUuid).toBe(entry.sportsclubUuid);
+    expect(parsed.logoUrl).toBe(entry.logoUrl ?? undefined);
   });
 });

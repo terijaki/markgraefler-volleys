@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   canonicalBunVersionFromPackageManager,
   collectBunVersionDrift,
@@ -34,7 +34,7 @@ describe("Bun version drift", () => {
   });
 
   it("ignores a hard-coded version that matches package.json", () => {
-    const text = [`"bun-types": "${canonical}"`, `oven/bun:${canonical}`, `bun@${canonical}`].join(
+    const text = [`"@types/bun": "${canonical}"`, `oven/bun:${canonical}`, `bun@${canonical}`].join(
       "\n",
     );
     expect(hardcodedBunVersionsInText("package.json", text, canonical)).toEqual([]);
@@ -58,9 +58,9 @@ describe("Bun version drift", () => {
   });
 
   it("does not report package.json packageManager when another pin disagrees", () => {
-    const text = `{"packageManager":"bun@${canonical}","devDependencies":{"bun-types":"${drifted}"}}`;
+    const text = `{"packageManager":"bun@${canonical}","devDependencies":{"@types/bun":"${drifted}"}}`;
     expect(hardcodedBunVersionsInText("package.json", text, canonical)).toEqual([
-      { file: "package.json", line: 1, pin: "bun-types", version: drifted },
+      { file: "package.json", line: 1, pin: "@types/bun", version: drifted },
     ]);
   });
 
