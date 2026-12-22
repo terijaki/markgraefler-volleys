@@ -26,6 +26,9 @@ cdk.out
 cdk-outputs.json
 cdk.context.json
 
+# migration runner artifacts (CI uploads these)
+migration-artifacts/
+
 # tanstack
 .tanstack
 .output

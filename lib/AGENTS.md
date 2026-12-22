@@ -8,6 +8,7 @@ This file provides instructions specific to the `lib/` directory, which contains
   - `lib/webapp-stack.ts` — Unified TanStack Start webapp (Nitro Lambda, CloudFront, S3)
   - `lib/sams-stack.ts` — SAMS provider consumer (SQS processor, DynamoDB table)
   - `lib/social-media-stack.ts` — Instagram sync Lambda + DynamoDB
+  - `lib/migrations-stack.ts` — Dedicated DynamoDB migrations ledger table
   - `lib/media-stack.ts` — S3 bucket + CloudFront distribution for SAMS logos
   - `lib/mail-infra-stack.ts` — Environment-scoped SES identity, inbound S3, receipt rules, mail DNS
   - `lib/mail-stack.ts` — Branch-scoped mail forwarding (EventBridge, Lambda, DLQ); private emails via SSM

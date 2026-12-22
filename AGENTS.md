@@ -21,8 +21,8 @@ Subfolder-level `AGENTS.md` files contain additional context for specific areas 
 - **Lint / format / typecheck:**
   - `bun lint` / `bun fmt` / `bun check` (configured in `bunfig.toml`)
   - `bun run verify` (lint + format check + typecheck + tests)
-- **Tests:** `bun run test` (passes `--isolate=modules` so `vi.mock` stays per-file). Prefer `bun run test` over plain `bun test` for the full suite. Single file: `bun test --isolate=modules <path/to/test>`. Playwright E2E stays under `bun run test:e2e`.
-- **DB / scripts:** `bun run db:seed:sams` (SAMS provider fixtures only)
+- **Tests:** `bun run test` (passes `--isolate` so each file gets a fresh global and `vi.mock` stays per-file). Prefer `bun run test` over plain `bun test` for the full suite. Single file: `bun test --isolate <path/to/test>`. Playwright E2E stays under `bun run test:e2e`. `--isolate=modules` reuses one global across files and can stall CDK/jsii synth in later stack tests.
+- **DB / scripts:** `bun run db:seed:sams` (SAMS provider fixtures only); `bun run db:migrate` (DynamoDB migration runner)
 - **CDK:** `bun run cdk:synth:all`, `bun run cdk:deploy`, `bun run cdk:deploy:all` (dev scripts use AWS profile `mv-dev`; prod scripts use `mv-prod`). Authenticate via AWS SSO before running CDK commands — see `docs/SETUP.md` for setup instructions.
 - **WebApp build prep:** `bun run build` (outputs `.output/` with Nitro server + static assets, including generated content images).
 
@@ -78,6 +78,16 @@ Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate
 - `.github/workflows/cdk-deploy.yml` — deploy workflow (OIDC, Varlock secrets)
 - `.github/workflows/cdk-destroy.yml` — destroy workflow (OIDC, Varlock secrets)
 - `.github/workflows/critical-path-label.yml` — critical-path labelling workflow (self-covering so changes to it are labelled)
+- `.github/workflows/run-migration.yml` — high-risk migration workflow_dispatch runner
+- `migrations/**` — DynamoDB migration modules and runner
+- `lib/migrations-stack*` — migrations ledger DynamoDB table stack
+
+## DynamoDB data migrations
+
+- Prefer **read-path compatibility** and **expand-and-contract** schema changes so production rarely needs a one-off data migration.
+- When a backfill or data migration is genuinely required, add `migrations/<YYYY-MM-DD>-<slug>.ts` with `defineMigration({ id, phase, risk, description, reason?, dryRun, apply })` instead of ad-hoc `[DO NOT MERGE]` scripts.
+- Register **expand** / backfill steps as `risk: "low"` (`pre-deploy` or `post-deploy` as appropriate) so deploy workflows auto-run them with ledger locking on the dedicated `migrations` DynamoDB table.
+- Register **destructive** or contract steps as `risk: "high"` with a non-empty `reason` (risk + rollback). They never auto-apply; run **Run DynamoDB migration** (`workflow_dispatch`) dry-run → owner approval → apply. Production runs of that workflow are allowed only from `main`. A stuck `running` ledger lock is never cleared by a normal apply; recover only with explicit `--mode reset-lock` / `--mode unlock` (set the lock to `failed` so apply can retry) or `--mode mark-done` (finalize after verifying apply completed), and pass `--confirm` equal to the migration id. PRs that touch `migrations/**` or the migration runner/workflow receive the `critical-path` label.
 
 ## Agent skills
 

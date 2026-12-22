@@ -28,3 +28,6 @@ Critical-path globs (identical to `AGENTS.md` and `.github/workflows/critical-pa
 - `.github/workflows/cdk-deploy.yml`
 - `.github/workflows/cdk-destroy.yml`
 - `.github/workflows/critical-path-label.yml`
+- `.github/workflows/run-migration.yml`
+- `migrations/**`
+- `lib/migrations-stack*`

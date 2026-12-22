@@ -1,0 +1,110 @@
+name: Run DynamoDB migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run, apply, or explicit ledger recovery (reset-lock / unlock / mark-done)
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - apply
+          - reset-lock
+          - unlock
+          - mark-done
+      stage:
+        description: Target stage (dev = current branch stack, prod = production)
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - prod
+      migration_id:
+        description: Migration id (YYYY-MM-DD-slug)
+        required: true
+        type: string
+      confirm:
+        description: Required for reset-lock, unlock, and mark-done; must equal migration_id
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  run:
+    name: Run migration
+    runs-on: ubuntu-latest
+    env:
+      CDK_ENVIRONMENT: ${{ inputs.stage == 'prod' && 'prod' || 'dev' }}
+
+    steps:
+      - name: Refuse production runs from non-main refs
+        if: inputs.stage == 'prod' && github.ref != 'refs/heads/main'
+        run: |
+          echo "Production migrations must be dispatched from main."
+          exit 1
+
+      - name: Require explicit confirmation for ledger recovery
+        if: inputs.mode == 'reset-lock' || inputs.mode == 'unlock' || inputs.mode == 'mark-done'
+        run: |
+          if [ "${{ inputs.confirm }}" != "${{ inputs.migration_id }}" ]; then
+            echo "Recovery modes require confirm to equal migration_id."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.stage == 'prod' && 'main' || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ inputs.stage == 'prod' && 'arn:aws:iam::883425316554:role/GitHubActionsCDKRole' || 'arn:aws:iam::926634327887:role/GitHubActionsCDKRole' }}
+          aws-region: eu-central-1
+
+      - name: Load environment variables
+        uses: dmno-dev/varlock-action@v1.0.5
+
+      - name: Run migration
+        env:
+          CDK_BRANCH_OVERWRITE: ${{ inputs.stage == 'prod' && 'main' || github.ref_name }}
+          MIGRATION_ARTIFACTS_DIR: migration-artifacts
+        run: |
+          if [ "${{ inputs.mode }}" = "reset-lock" ] || [ "${{ inputs.mode }}" = "unlock" ] || [ "${{ inputs.mode }}" = "mark-done" ]; then
+            bun run db:migrate \
+              --mode "${{ inputs.mode }}" \
+              --id "${{ inputs.migration_id }}" \
+              --confirm "${{ inputs.confirm }}" \
+              --stage "${{ inputs.stage }}"
+          else
+            bun run db:migrate \
+              --mode "${{ inputs.mode }}" \
+              --id "${{ inputs.migration_id }}" \
+              --stage "${{ inputs.stage }}"
+          fi
+
+      - name: Upload migration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-artifacts-manual-${{ github.run_id }}
+          path: migration-artifacts/
+          if-no-files-found: ignore

@@ -25,7 +25,7 @@ This file provides instructions specific to the `lambda/` directory, which conta
 ## Testing
 
 - Run all Lambda tests: `bun run test`
-- Run a single test file: `bun test --isolate=modules lambda/sams/sams-provider-events.test.ts`
+- Run a single test file: `bun test --isolate lambda/sams/sams-provider-events.test.ts`
 - Mock AWS SDK calls with `aws-sdk-client-mock` (see existing tests for patterns).
 - Mail-forward tests must use synthetic member names/emails only — never real private emails.
 
