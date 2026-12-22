@@ -21,7 +21,7 @@
     "lint": "bun lint --no-script",
     "fmt": "bun fmt --no-script",
     "check": "bun check --no-script && bun check --no-script -p app",
-    "verify": "bun lint && bun ./scripts/check-bun-version.ts && bun fmt --check && bun run check && bun test",
+    "verify": "bun lint && bun ./scripts/check-bun-version.ts && bun fmt --check && bun run check && bun run test",
     "db:seed:sams": "bun ./scripts/seed-sams-provider-events.ts",
     "ci:test-summary": "bun ./scripts/github-actions/write-ci-test-summary.ts",
     "ci:cdk-deploy-summary": "bun ./scripts/github-actions/write-cdk-deploy-summary.ts cdk-outputs.json",
