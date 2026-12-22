@@ -1,7 +1,7 @@
 /**
  * Vite plugin that runs `bun ./scripts/build-images.ts` on buildStart and
  * when the dev server starts, so content image variants exist for both
- * `vp dev` and `vp build`. Uses Bun (alongside Node 26 / vp) for Bun.Image.
+ * `bun run dev` and `bun run build`. Uses Bun for Bun.Image.
  */
 
 import { spawnSync } from "node:child_process";

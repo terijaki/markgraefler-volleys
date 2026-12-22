@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import dayjs from "dayjs";
 import type { SamsProjectionMatchInput } from "@/lib/db/schemas";
 import { handleGetSamsMatches, handleLoadMatchesIndexRouteData } from "./sams.server";

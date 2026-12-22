@@ -627,8 +627,7 @@ export async function handleGetSamsRosterByTeamUuid(teamUuid: string) {
 }
 
 type ClubLogoInput =
-  | { clubUuid: string; clubSlug?: undefined }
-  | { clubSlug: string; clubUuid?: undefined };
+  { clubUuid: string; clubSlug?: undefined } | { clubSlug: string; clubUuid?: undefined };
 
 export async function handleGetClubLogoUrl(data: ClubLogoInput) {
   const club = data.clubUuid

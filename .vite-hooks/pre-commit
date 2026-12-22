@@ -1,1 +1,5 @@
-vp staged
+#!/bin/sh
+set -e
+bun lint --staged --fix
+bun fmt --staged
+bun ./scripts/check-bun-version.ts

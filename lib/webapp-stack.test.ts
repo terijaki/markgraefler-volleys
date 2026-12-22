@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import * as route53 from "aws-cdk-lib/aws-route53";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SOCIAL_TABLE_ENV_VAR } from "./db/env";
 import { createTestApp } from "./test-helpers";
 
@@ -100,8 +100,8 @@ describe("WebAppStack", () => {
 
     expect(buildMock).toHaveBeenCalledTimes(1);
     expect(buildMock).toHaveBeenCalledWith(
-      "vp",
-      ["build"],
+      "bun",
+      ["run", "build"],
       expect.objectContaining({
         cwd: process.cwd(),
         stdio: "inherit",

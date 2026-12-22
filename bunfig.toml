@@ -8,3 +8,27 @@ auto = "disable"
 # Only install package versions published at least 3 days ago
 minimumReleaseAge = 259200
 minimumReleaseAgeExcludes = ["bun-types", "sams-provider-events"]
+
+[fmt]
+# Match prior formatter line length to avoid a repo-wide reflow on migration.
+printWidth = 100
+ignorePatterns = ["app/src/routeTree.gen.ts", "env.d.ts", "app/lambda/aws-lambda-streaming.ts"]
+
+[lint]
+ignorePatterns = ["app/src/routeTree.gen.ts"]
+typeAware = true
+typeCheck = true
+
+[lint.rules]
+# TanStack Router control-flow helpers (notFound, redirect) throw non-Error values by design.
+"@typescript-eslint/only-throw-error" = "off"
+
+[[lint.overrides]]
+# Nitro's useNitroApp is not a React Hook; Bun's detector flags the `use*` name.
+files = ["app/lambda/aws-lambda-streaming.ts"]
+rules = { "react-hooks/rules-of-hooks" = "off" }
+
+[[lint.overrides]]
+# Route `errorComponent` callbacks are React components; the nested arrow form confuses the detector.
+files = ["app/src/routes/__root.tsx", "app/src/routes/_layout.tsx"]
+rules = { "react-hooks/rules-of-hooks" = "off" }

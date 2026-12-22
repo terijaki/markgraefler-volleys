@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, it } from "vitest";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { SamsStack } from "./sams-stack";
 import { SamsTableIndexes } from "./db/table-indexes";

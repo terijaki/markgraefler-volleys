@@ -26,7 +26,7 @@ export default function RankingTableItem({
       c={isHighlighted ? "white" : undefined}
       style={{ cursor: teamLink ? "pointer" : undefined }}
       onClick={() => {
-        if (teamLink) navigate({ to: teamLink });
+        if (teamLink) void navigate({ to: teamLink });
       }}
     >
       <TableTd ta="center">{team.rank}</TableTd>

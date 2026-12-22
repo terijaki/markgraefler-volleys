@@ -1,11 +1,11 @@
 {
   "window.title": "Markgräfler Volleys - ${activeEditorShort}",
-  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.defaultFormatter": "oven.bun-vscode",
   "[json]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
+    "editor.defaultFormatter": "oven.bun-vscode"
   },
   "[jsonc]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode"
+    "editor.defaultFormatter": "oven.bun-vscode"
   },
   "[css]": {
     "editor.defaultFormatter": "vscode.css-language-features"
@@ -30,7 +30,7 @@
   "js/ts.tsdk.path": "node_modules/typescript/lib",
   "chat.useNestedAgentsMdFiles": true,
   "chat.tools.terminal.autoApprove": {
-    "/^(vp (run )?|vpr )(test|check(--fix)?|lint|verify(:all)?|cdk:synth(:all)?|deps-check)(\\s+[\\w./\\-:*=]+)*(\\s+2>&1)?(\\s*\\|\\s*(head|tail|cat|grep|wc)(\\s+[\\w./\\-*=]+)*)?$/": true,
+    "/^(bun (run )?)?(test|lint|fmt|check|verify|cdk:synth(:all)?)(\\s+[\\w./\\-:*=]+)*(\\s+2>&1)?(\\s*\\|\\s*(head|tail|cat|grep|wc)(\\s+[\\w./\\-*=]+)*)?$/": true,
     "/^bun \\.agents\\/skills\\/lambda-logs\\/check-logs\\.ts .*$/": {
       "approve": true,
       "matchCommandLine": true
@@ -55,7 +55,7 @@
       "approve": true,
       "matchCommandLine": true
     },
-    "/^vp build$/": {
+    "/^bun run build$/": {
       "approve": true,
       "matchCommandLine": true
     }

@@ -31,13 +31,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: actions/setup-node@v4
         with:
           node-version: "26"
-          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Install dependencies
-        run: vp install
+        run: bun install --frozen-lockfile
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -48,22 +51,28 @@ jobs:
       - name: Load environment variables
         uses: dmno-dev/varlock-action@v1.0.5
 
-      - name: Lint check
-        run: vp lint && bun ./scripts/check-bun-version.ts
+      - name: Lint
+        run: bun lint
+
+      - name: Format
+        run: bun fmt --check
+
+      - name: Typecheck
+        run: bun run check
 
       - name: Run tests
-        run: vp test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
+        run: bun run test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
 
       - name: Unit test summary
         if: always()
-        run: vp run ci:vitest-summary
+        run: bun run ci:vitest-summary
 
       - name: CDK Diff
-        run: vp exec cdk diff --all
+        run: bunx cdk diff --all
 
       - name: CDK Deploy
         run: |
-          vp exec cdk deploy --require-approval never --all --outputs-file cdk-outputs.json --concurrency 8
+          bunx cdk deploy --require-approval never --all --outputs-file cdk-outputs.json --concurrency 8
 
       - name: Wait for SAMS processor event source
         if: github.ref != 'refs/heads/main'
@@ -74,14 +83,14 @@ jobs:
         env:
           CDK_BRANCH_OVERWRITE: ${{ github.ref_name }}
           CDK_ENVIRONMENT: dev
-        run: vp run db:seed:sams
+        run: bun run db:seed:sams
 
       - name: Resolve deployed web app URL
         id: resolve-webapp-url
         env:
           CDK_BRANCH_OVERWRITE: ${{ github.ref_name }}
         run: |
-          WEBAPP_URL=$(vp run ci:resolve-webapp-url | grep -E '^https://' | tail -n 1)
+          WEBAPP_URL=$(bun run ci:resolve-webapp-url | grep -E '^https://' | tail -n 1)
 
           echo "webapp_url=$WEBAPP_URL" >> "$GITHUB_OUTPUT"
           echo "Using computed URL: $WEBAPP_URL"
@@ -92,7 +101,7 @@ jobs:
           DEPLOY_BRANCH: ${{ github.ref_name }}
           DEPLOY_COMMIT: ${{ github.sha }}
           WEBAPP_URL: ${{ steps.resolve-webapp-url.outputs.webapp_url }}
-        run: vp run ci:cdk-deploy-summary
+        run: bun run ci:cdk-deploy-summary
 
   synth:
     name: CDK Synth
@@ -105,13 +114,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: actions/setup-node@v4
         with:
           node-version: "26"
-          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Install dependencies
-        run: vp install
+        run: bun install --frozen-lockfile
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -122,18 +134,24 @@ jobs:
       - name: Load environment variables
         uses: dmno-dev/varlock-action@v1.0.5
 
-      - name: Lint check
-        run: vp lint && bun ./scripts/check-bun-version.ts
+      - name: Lint
+        run: bun lint
+
+      - name: Format
+        run: bun fmt --check
+
+      - name: Typecheck
+        run: bun run check
 
       - name: Run tests
-        run: vp test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
+        run: bun run test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
 
       - name: Unit test summary
         if: always()
-        run: vp run ci:vitest-summary
+        run: bun run ci:vitest-summary
 
       - name: CDK Synth
-        run: vp exec cdk synth --all
+        run: bunx cdk synth --all
 
       - name: Add synth summary
         run: |
@@ -156,23 +174,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: actions/setup-node@v4
         with:
           node-version: "26"
-          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Install dependencies
-        run: vp install
+        run: bun install --frozen-lockfile
 
       - name: Install Playwright browser
-        run: vp exec playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium
 
       - name: Run Playwright smoke tests
         id: playwright
         timeout-minutes: 15
         env:
           WEBAPP_URL: ${{ needs.deploy.outputs.webapp_url }}
-        run: vp run test:e2e
+        run: bun run test:e2e
 
       - name: Add E2E summary
         if: always()

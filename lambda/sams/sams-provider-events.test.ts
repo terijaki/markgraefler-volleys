@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseSamsEventFromSqsBody, SamsEventType } from "sams-provider-events";
 import type { SamsRepositories } from "@/lib/db/repositories/create-sams-repositories";
 import {

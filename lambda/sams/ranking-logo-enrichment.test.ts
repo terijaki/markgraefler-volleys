@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeagueRankingEntry } from "sams-provider-events";
 
 vi.mock("./club-logo-upload", () => ({

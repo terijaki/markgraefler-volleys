@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { cloudfrontLogoUrlFromS3Key, resolveClubLogoUrl } from "./sams-club-logo";
 
 const CF = "https://media.example.com";
