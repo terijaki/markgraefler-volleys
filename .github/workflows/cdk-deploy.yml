@@ -52,7 +52,7 @@ jobs:
         uses: dmno-dev/varlock-action@v1.0.5
 
       - name: Lint
-        run: bun lint
+        run: bun lint && bun ./scripts/check-bun-version.ts
 
       - name: Format
         run: bun fmt --check
@@ -135,7 +135,7 @@ jobs:
         uses: dmno-dev/varlock-action@v1.0.5
 
       - name: Lint
-        run: bun lint
+        run: bun lint && bun ./scripts/check-bun-version.ts
 
       - name: Format
         run: bun fmt --check

@@ -1,5 +1,5 @@
 #!/bin/sh
 set -e
-bun lint --staged --fix
-bun fmt --staged
+bun --no-script lint --staged --fix
+bun --no-script fmt --staged
 bun ./scripts/check-bun-version.ts
