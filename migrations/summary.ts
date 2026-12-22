@@ -6,7 +6,7 @@ export type MigrationResultRow = {
   migrationId: string;
   phase: string;
   risk: MigrationRisk;
-  mode: "dry-run" | "apply" | "skipped";
+  mode: "dry-run" | "apply" | "skipped" | "reset-lock" | "unlock" | "mark-done";
   status: string;
   statsSummary: string;
 };

@@ -4,13 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: dry-run or apply
+        description: dry-run, apply, or explicit ledger recovery (reset-lock / unlock / mark-done)
         required: true
         default: dry-run
         type: choice
         options:
           - dry-run
           - apply
+          - reset-lock
+          - unlock
+          - mark-done
       stage:
         description: Target stage (dev = current branch stack, prod = production)
         required: true
@@ -22,6 +25,11 @@ on:
       migration_id:
         description: Migration id (YYYY-MM-DD-slug)
         required: true
+        type: string
+      confirm:
+        description: Required for reset-lock, unlock, and mark-done; must equal migration_id
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -36,8 +44,24 @@ jobs:
       CDK_ENVIRONMENT: ${{ inputs.stage == 'prod' && 'prod' || 'dev' }}
 
     steps:
+      - name: Refuse production runs from non-main refs
+        if: inputs.stage == 'prod' && github.ref != 'refs/heads/main'
+        run: |
+          echo "Production migrations must be dispatched from main."
+          exit 1
+
+      - name: Require explicit confirmation for ledger recovery
+        if: inputs.mode == 'reset-lock' || inputs.mode == 'unlock' || inputs.mode == 'mark-done'
+        run: |
+          if [ "${{ inputs.confirm }}" != "${{ inputs.migration_id }}" ]; then
+            echo "Recovery modes require confirm to equal migration_id."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.stage == 'prod' && 'main' || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -64,10 +88,18 @@ jobs:
           CDK_BRANCH_OVERWRITE: ${{ inputs.stage == 'prod' && 'main' || github.ref_name }}
           MIGRATION_ARTIFACTS_DIR: migration-artifacts
         run: |
-          bun run db:migrate \
-            --mode "${{ inputs.mode }}" \
-            --id "${{ inputs.migration_id }}" \
-            --stage "${{ inputs.stage }}"
+          if [ "${{ inputs.mode }}" = "reset-lock" ] || [ "${{ inputs.mode }}" = "unlock" ] || [ "${{ inputs.mode }}" = "mark-done" ]; then
+            bun run db:migrate \
+              --mode "${{ inputs.mode }}" \
+              --id "${{ inputs.migration_id }}" \
+              --confirm "${{ inputs.confirm }}" \
+              --stage "${{ inputs.stage }}"
+          else
+            bun run db:migrate \
+              --mode "${{ inputs.mode }}" \
+              --id "${{ inputs.migration_id }}" \
+              --stage "${{ inputs.stage }}"
+          fi
 
       - name: Upload migration artifacts
         if: always()

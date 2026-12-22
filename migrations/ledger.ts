@@ -173,3 +173,87 @@ export async function markMigrationFailed(
     }),
   );
 }
+
+async function requireRunningLedgerItem(
+  docClient: MigrationDocClient,
+  tableName: string,
+  migrationId: string,
+  action: string,
+): Promise<MigrationLedgerItem> {
+  const existing = await getLedgerItem(docClient, tableName, migrationId);
+  if (!existing || existing.migrationId !== migrationId || existing.status !== "running") {
+    throw new MigrationLedgerConflictError(
+      `Refusing ${action} for ${migrationId}: ledger status is ${existing?.status ?? "missing"}, not running`,
+      migrationId,
+      existing?.status ?? "missing",
+    );
+  }
+  return existing;
+}
+
+/**
+ * Operator recovery only. Moves a stuck `running` lock to `failed` so a later
+ * apply can retry. Never called from the normal apply path.
+ */
+export async function resetRunningMigrationLock(
+  docClient: MigrationDocClient,
+  tableName: string,
+  migrationId: string,
+  options: { failedAt: string; error: string },
+): Promise<void> {
+  await requireRunningLedgerItem(docClient, tableName, migrationId, "reset-lock");
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { migrationId },
+        ConditionExpression: "migrationId = :migrationId AND #status = :running",
+        UpdateExpression: "SET #status = :failed, failedAt = :failedAt, #err = :error",
+        ExpressionAttributeNames: { "#status": "status", "#err": "error" },
+        ExpressionAttributeValues: {
+          ":migrationId": migrationId,
+          ":running": "running",
+          ":failed": "failed",
+          ":failedAt": options.failedAt,
+          ":error": options.error,
+        },
+      }),
+    );
+  } catch (error) {
+    if (isConditionalCheckFailed(error)) {
+      const after = await getLedgerItem(docClient, tableName, migrationId);
+      throw new MigrationLedgerConflictError(
+        `Refusing reset-lock for ${migrationId}: ledger status is ${after?.status ?? "missing"}, not running`,
+        migrationId,
+        after?.status ?? "missing",
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Operator recovery only. Finalizes a `running` lock as `done` after the
+ * operator has verified that apply already completed.
+ */
+export async function markRunningMigrationDone(
+  docClient: MigrationDocClient,
+  tableName: string,
+  migrationId: string,
+  options: { appliedAt: string; stats: MigrationStats },
+): Promise<void> {
+  await requireRunningLedgerItem(docClient, tableName, migrationId, "mark-done");
+  try {
+    await markMigrationDone(docClient, tableName, migrationId, options);
+  } catch (error) {
+    if (isConditionalCheckFailed(error)) {
+      const after = await getLedgerItem(docClient, tableName, migrationId);
+      throw new MigrationLedgerConflictError(
+        `Refusing mark-done for ${migrationId}: ledger status is ${after?.status ?? "missing"}, not running`,
+        migrationId,
+        after?.status ?? "missing",
+      );
+    }
+    throw error;
+  }
+}

@@ -13,6 +13,9 @@ import {
   getLedgerItem,
   markMigrationDone,
   markMigrationFailed,
+  markRunningMigrationDone,
+  MigrationLedgerConflictError,
+  resetRunningMigrationLock,
 } from "./ledger";
 import { evaluatePreDeployLedgerReadiness } from "./table-readiness";
 import * as tableReadiness from "./table-readiness";
@@ -21,7 +24,12 @@ import {
   buildMigrationSummaryMarkdown,
   formatStatsSummary,
 } from "./summary";
-import { runDeployPhase, runSingleMigration } from "./runner";
+import {
+  MigrationLedgerDoneUnrecordedError,
+  runDeployPhase,
+  runLedgerRecovery,
+  runSingleMigration,
+} from "./runner";
 import type { RunnerEnvironment } from "./resolve-runner-environment";
 
 function createTestEnv(overrides?: Partial<RunnerEnvironment>): RunnerEnvironment {
@@ -424,6 +432,364 @@ describe("runSingleMigration", () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.row.status).toBe("blocked-running");
+  });
+
+  it("retries a transient ledger done write after a successful apply", async () => {
+    const apply = vi.fn(async () => ({ stats: { updated: 1 } }));
+    const migration = defineMigration({
+      id: "2026-01-01-done-retry",
+      phase: "post-deploy",
+      risk: "low",
+      description: "apply succeeds",
+      dryRun: async () => ({ stats: {} }),
+      apply,
+    });
+
+    const store: Record<string, Record<string, unknown>> = {};
+    let doneAttempts = 0;
+    const docClient: MigrationDocClient = {
+      send: vi.fn(async (command: GetCommand | PutCommand | UpdateCommand) => {
+        if (command instanceof GetCommand) {
+          const key = command.input.Key?.migrationId as string;
+          return { Item: store[key] };
+        }
+        if (command instanceof PutCommand) {
+          const item = command.input.Item as Record<string, unknown>;
+          store[item.migrationId as string] = { ...item };
+          return {};
+        }
+        if (command instanceof UpdateCommand) {
+          const values = command.input.ExpressionAttributeValues ?? {};
+          if (values[":failed"]) {
+            throw new Error("unexpected failed mark");
+          }
+          if (values[":done"]) {
+            doneAttempts += 1;
+            if (doneAttempts < 3) {
+              throw new Error("transient ledger write");
+            }
+            const migrationId = command.input.Key?.migrationId as string;
+            store[migrationId] = {
+              ...store[migrationId],
+              status: "done",
+              stats: values[":stats"],
+            };
+            return {};
+          }
+        }
+        throw new Error("unexpected command");
+      }),
+    };
+
+    const result = await runSingleMigration({
+      migration,
+      mode: "apply",
+      env: createTestEnv(),
+      docClient,
+      dynamoClient: new DynamoDBClient({}),
+      migrationsTableName: "ledger",
+      ledgerDoneRetryDelayMs: 0,
+    });
+
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(doneAttempts).toBe(3);
+    expect(result.exitCode).toBe(0);
+    expect(result.row.status).toBe("done");
+    expect(store["2026-01-01-done-retry"]?.status).toBe("done");
+  });
+
+  it("leaves the ledger running when apply succeeded but marking done still fails", async () => {
+    const apply = vi.fn(async () => ({ stats: { updated: 1 } }));
+    const migration = defineMigration({
+      id: "2026-01-01-done-write",
+      phase: "post-deploy",
+      risk: "low",
+      description: "apply succeeds",
+      dryRun: async () => ({ stats: {} }),
+      apply,
+    });
+
+    const store: Record<string, Record<string, unknown>> = {};
+    let failedMarks = 0;
+    const docClient: MigrationDocClient = {
+      send: vi.fn(async (command: GetCommand | PutCommand | UpdateCommand) => {
+        if (command instanceof GetCommand) {
+          const key = command.input.Key?.migrationId as string;
+          return { Item: store[key] };
+        }
+        if (command instanceof PutCommand) {
+          const item = command.input.Item as Record<string, unknown>;
+          store[item.migrationId as string] = { ...item };
+          return {};
+        }
+        if (command instanceof UpdateCommand) {
+          const values = command.input.ExpressionAttributeValues ?? {};
+          if (values[":failed"]) {
+            failedMarks += 1;
+            throw new Error("unexpected failed mark");
+          }
+          if (values[":done"]) {
+            throw new Error("ledger write failed");
+          }
+        }
+        throw new Error("unexpected command");
+      }),
+    };
+
+    await expect(
+      runSingleMigration({
+        migration,
+        mode: "apply",
+        env: createTestEnv(),
+        docClient,
+        dynamoClient: new DynamoDBClient({}),
+        migrationsTableName: "ledger",
+        ledgerDoneRetryDelayMs: 0,
+      }),
+    ).rejects.toBeInstanceOf(MigrationLedgerDoneUnrecordedError);
+
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(failedMarks).toBe(0);
+    expect(store["2026-01-01-done-write"]?.status).toBe("running");
+  });
+
+  it("marks the ledger failed only when apply itself throws", async () => {
+    const migration = defineMigration({
+      id: "2026-01-01-apply-fail",
+      phase: "post-deploy",
+      risk: "low",
+      description: "apply fails",
+      dryRun: async () => ({ stats: {} }),
+      apply: async () => {
+        throw new Error("apply boom");
+      },
+    });
+
+    const store: Record<string, Record<string, unknown>> = {};
+    const docClient: MigrationDocClient = {
+      send: vi.fn(async (command: GetCommand | PutCommand | UpdateCommand) => {
+        if (command instanceof GetCommand) {
+          const key = command.input.Key?.migrationId as string;
+          return { Item: store[key] };
+        }
+        if (command instanceof PutCommand) {
+          const item = command.input.Item as Record<string, unknown>;
+          store[item.migrationId as string] = { ...item };
+          return {};
+        }
+        if (command instanceof UpdateCommand) {
+          const migrationId = command.input.Key?.migrationId as string;
+          const values = command.input.ExpressionAttributeValues ?? {};
+          if (values[":done"]) {
+            throw new Error("unexpected done mark");
+          }
+          if (values[":failed"]) {
+            store[migrationId] = {
+              ...store[migrationId],
+              status: "failed",
+              error: values[":error"],
+            };
+            return {};
+          }
+        }
+        throw new Error("unexpected command");
+      }),
+    };
+
+    const result = await runSingleMigration({
+      migration,
+      mode: "apply",
+      env: createTestEnv(),
+      docClient,
+      dynamoClient: new DynamoDBClient({}),
+      migrationsTableName: "ledger",
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.row.status).toBe("failed");
+    expect(store["2026-01-01-apply-fail"]?.status).toBe("failed");
+  });
+});
+
+describe("stuck lock recovery", () => {
+  const tableName = "test-migrations";
+
+  function createStrictLedgerClient(
+    store: Record<string, Record<string, unknown>>,
+  ): MigrationDocClient {
+    return {
+      send: vi.fn(async (command: GetCommand | PutCommand | UpdateCommand) => {
+        if (command instanceof GetCommand) {
+          const key = command.input.Key?.migrationId as string;
+          return { Item: store[key] };
+        }
+        if (command instanceof UpdateCommand) {
+          const migrationId = command.input.Key?.migrationId as string;
+          const existing = store[migrationId];
+          const values = command.input.ExpressionAttributeValues ?? {};
+          if (!existing || existing.status !== "running" || existing.migrationId !== migrationId) {
+            throw new ConditionalCheckFailedException({
+              message: "conditional",
+              $metadata: {},
+            });
+          }
+          if (values[":migrationId"] && values[":migrationId"] !== migrationId) {
+            throw new ConditionalCheckFailedException({
+              message: "conditional",
+              $metadata: {},
+            });
+          }
+          if (values[":done"]) {
+            store[migrationId] = {
+              ...existing,
+              status: "done",
+              appliedAt: values[":appliedAt"],
+              stats: values[":stats"],
+            };
+            return {};
+          }
+          if (values[":failed"]) {
+            store[migrationId] = {
+              ...existing,
+              status: "failed",
+              failedAt: values[":failedAt"],
+              error: values[":error"],
+            };
+            return {};
+          }
+        }
+        throw new Error("unexpected command");
+      }),
+    };
+  }
+
+  it("reset-lock moves a running lock to failed", async () => {
+    const store = {
+      "2026-01-01-stuck": {
+        migrationId: "2026-01-01-stuck",
+        status: "running",
+      },
+    };
+    const docClient = createStrictLedgerClient(store);
+    await resetRunningMigrationLock(docClient, tableName, "2026-01-01-stuck", {
+      failedAt: "t1",
+      error: "operator reset",
+    });
+    expect(store["2026-01-01-stuck"]?.status).toBe("failed");
+  });
+
+  it("mark-done finalizes a running lock", async () => {
+    const store = {
+      "2026-01-01-stuck": {
+        migrationId: "2026-01-01-stuck",
+        status: "running",
+      },
+    };
+    const docClient = createStrictLedgerClient(store);
+    await markRunningMigrationDone(docClient, tableName, "2026-01-01-stuck", {
+      appliedAt: "t1",
+      stats: { updated: 1 },
+    });
+    expect(store["2026-01-01-stuck"]?.status).toBe("done");
+  });
+
+  it("refuses reset-lock and mark-done when status is not running", async () => {
+    const store = {
+      "2026-01-01-done": { migrationId: "2026-01-01-done", status: "done" },
+      "2026-01-01-failed": { migrationId: "2026-01-01-failed", status: "failed" },
+    };
+    const docClient = createStrictLedgerClient(store);
+
+    await expect(
+      resetRunningMigrationLock(docClient, tableName, "2026-01-01-done", {
+        failedAt: "t1",
+        error: "nope",
+      }),
+    ).rejects.toBeInstanceOf(MigrationLedgerConflictError);
+    await expect(
+      markRunningMigrationDone(docClient, tableName, "2026-01-01-failed", {
+        appliedAt: "t1",
+        stats: {},
+      }),
+    ).rejects.toBeInstanceOf(MigrationLedgerConflictError);
+    await expect(
+      resetRunningMigrationLock(docClient, tableName, "2026-01-01-missing", {
+        failedAt: "t1",
+        error: "nope",
+      }),
+    ).rejects.toBeInstanceOf(MigrationLedgerConflictError);
+
+    expect(store["2026-01-01-done"]?.status).toBe("done");
+    expect(store["2026-01-01-failed"]?.status).toBe("failed");
+  });
+
+  it("unlock recovery requires confirm and does not clear a non-running lock", async () => {
+    const store = {
+      "2026-01-01-stuck": { migrationId: "2026-01-01-stuck", status: "running" },
+      "2026-01-01-done": { migrationId: "2026-01-01-done", status: "done" },
+    };
+    const docClient = createStrictLedgerClient(store);
+
+    const unconfirmed = await runLedgerRecovery({
+      migrationId: "2026-01-01-stuck",
+      mode: "unlock",
+      confirm: "wrong-id",
+      docClient,
+      migrationsTableName: tableName,
+    });
+    expect(unconfirmed.exitCode).toBe(1);
+    expect(store["2026-01-01-stuck"]?.status).toBe("running");
+
+    const recovered = await runLedgerRecovery({
+      migrationId: "2026-01-01-stuck",
+      mode: "unlock",
+      confirm: "2026-01-01-stuck",
+      docClient,
+      migrationsTableName: tableName,
+    });
+    expect(recovered.exitCode).toBe(0);
+    expect(store["2026-01-01-stuck"]?.status).toBe("failed");
+
+    const refused = await runLedgerRecovery({
+      migrationId: "2026-01-01-done",
+      mode: "mark-done",
+      confirm: "2026-01-01-done",
+      docClient,
+      migrationsTableName: tableName,
+    });
+    expect(refused.exitCode).toBe(1);
+    expect(store["2026-01-01-done"]?.status).toBe("done");
+  });
+
+  it("normal apply still refuses a running lock instead of clearing it", async () => {
+    const apply = vi.fn(async () => ({ stats: { updated: 1 } }));
+    const migration = defineMigration({
+      id: "2026-01-01-still-running",
+      phase: "post-deploy",
+      risk: "low",
+      description: "noop",
+      dryRun: async () => ({ stats: {} }),
+      apply,
+    });
+    const store = {
+      "2026-01-01-still-running": {
+        migrationId: "2026-01-01-still-running",
+        status: "running",
+      },
+    };
+
+    const result = await runSingleMigration({
+      migration,
+      mode: "apply",
+      env: createTestEnv(),
+      docClient: createStrictLedgerClient(store),
+      dynamoClient: new DynamoDBClient({}),
+      migrationsTableName: tableName,
+    });
+
+    expect(apply).not.toHaveBeenCalled();
+    expect(result.row.status).toBe("blocked-running");
+    expect(store["2026-01-01-still-running"]?.status).toBe("running");
   });
 });
 

@@ -87,7 +87,7 @@ Critical-path paths in this repo (keep identical to `.cursor/rules/pr-merge-gate
 - Prefer **read-path compatibility** and **expand-and-contract** schema changes so production rarely needs a one-off data migration.
 - When a backfill or data migration is genuinely required, add `migrations/<YYYY-MM-DD>-<slug>.ts` with `defineMigration({ id, phase, risk, description, reason?, dryRun, apply })` instead of ad-hoc `[DO NOT MERGE]` scripts.
 - Register **expand** / backfill steps as `risk: "low"` (`pre-deploy` or `post-deploy` as appropriate) so deploy workflows auto-run them with ledger locking on the dedicated `migrations` DynamoDB table.
-- Register **destructive** or contract steps as `risk: "high"` with a non-empty `reason` (risk + rollback). They never auto-apply; run **Run DynamoDB migration** (`workflow_dispatch`) dry-run → owner approval → apply. PRs that touch `migrations/**` or the migration runner/workflow receive the `critical-path` label.
+- Register **destructive** or contract steps as `risk: "high"` with a non-empty `reason` (risk + rollback). They never auto-apply; run **Run DynamoDB migration** (`workflow_dispatch`) dry-run → owner approval → apply. Production runs of that workflow are allowed only from `main`. A stuck `running` ledger lock is never cleared by a normal apply; recover only with explicit `--mode reset-lock` / `--mode unlock` (set the lock to `failed` so apply can retry) or `--mode mark-done` (finalize after verifying apply completed), and pass `--confirm` equal to the migration id. PRs that touch `migrations/**` or the migration runner/workflow receive the `critical-path` label.
 
 ## Agent skills
 

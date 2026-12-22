@@ -12,12 +12,16 @@ import type {
   MigrationContext,
   MigrationPhase,
   MigrationRisk,
+  MigrationStats,
 } from "./define-migration";
 import {
   acquireMigrationLock,
+  getLedgerItem,
   markMigrationDone,
   markMigrationFailed,
+  markRunningMigrationDone,
   MigrationLedgerConflictError,
+  resetRunningMigrationLock,
   type MigrationDocClient,
 } from "./ledger";
 import type { RunnerEnvironment } from "./resolve-runner-environment";
@@ -54,7 +58,63 @@ export type RunSingleMigrationOptions = {
   logger?: MigrationRunnerLogger;
   artifactsDir?: string;
   gitSha?: string;
+  /** Delay between ledger `done` retries. Tests pass `0`. */
+  ledgerDoneRetryDelayMs?: number;
 };
+
+export const MIGRATION_LEDGER_DONE_ATTEMPTS = 3;
+
+export class MigrationLedgerDoneUnrecordedError extends Error {
+  readonly migrationId: string;
+
+  constructor(migrationId: string, lastError: string) {
+    super(
+      `Migration ${migrationId} applied successfully, but recording ledger status done failed after ${MIGRATION_LEDGER_DONE_ATTEMPTS} attempts. The ledger entry remains running so apply will not be retried automatically. Verify whether the data changes are complete, then recover explicitly with --mode mark-done (if apply finished) or --mode reset-lock (if apply should be retried). Last ledger error: ${lastError}`,
+    );
+    this.name = "MigrationLedgerDoneUnrecordedError";
+    this.migrationId = migrationId;
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function markMigrationDoneWithRetry(
+  options: RunSingleMigrationOptions,
+  migrationId: string,
+  stats: MigrationStats,
+): Promise<void> {
+  const delayMs = options.ledgerDoneRetryDelayMs ?? 100;
+  let lastError = "unknown ledger error";
+
+  for (let attempt = 1; attempt <= MIGRATION_LEDGER_DONE_ATTEMPTS; attempt += 1) {
+    try {
+      await markMigrationDone(options.docClient, options.migrationsTableName, migrationId, {
+        appliedAt: new Date().toISOString(),
+        stats,
+      });
+      return;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      const current = await getLedgerItem(
+        options.docClient,
+        options.migrationsTableName,
+        migrationId,
+      );
+      if (current?.status === "done") {
+        return;
+      }
+      if (attempt < MIGRATION_LEDGER_DONE_ATTEMPTS && delayMs > 0) {
+        await sleep(delayMs * 2 ** (attempt - 1));
+      }
+    }
+  }
+
+  throw new MigrationLedgerDoneUnrecordedError(migrationId, lastError);
+}
 
 export type RunSingleMigrationResult = {
   row: MigrationResultRow;
@@ -141,24 +201,9 @@ export async function runSingleMigration(
     };
   }
 
+  let result: Awaited<ReturnType<DefinedMigration["apply"]>>;
   try {
-    const result = await migration.apply(createMigrationContext(options));
-    const appliedAt = new Date().toISOString();
-    await markMigrationDone(options.docClient, options.migrationsTableName, migration.id, {
-      appliedAt,
-      stats: result.stats,
-    });
-    return {
-      exitCode: 0,
-      row: {
-        migrationId: migration.id,
-        phase: migration.phase,
-        risk: migration.risk,
-        mode: "apply",
-        status: "done",
-        statsSummary: formatStatsSummary(result.stats),
-      },
-    };
+    result = await migration.apply(createMigrationContext(options));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try {
@@ -184,6 +229,28 @@ export async function runSingleMigration(
       },
     };
   }
+
+  try {
+    await markMigrationDoneWithRetry(options, migration.id, result.stats);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(message);
+    throw error instanceof MigrationLedgerDoneUnrecordedError
+      ? error
+      : new MigrationLedgerDoneUnrecordedError(migration.id, message);
+  }
+
+  return {
+    exitCode: 0,
+    row: {
+      migrationId: migration.id,
+      phase: migration.phase,
+      risk: migration.risk,
+      mode: "apply",
+      status: "done",
+      statsSummary: formatStatsSummary(result.stats),
+    },
+  };
 }
 
 export type RunDeployPhaseOptions = {
@@ -357,22 +424,42 @@ export async function runDeployPhase(
       continue;
     }
 
-    const result = await runSingleMigration({
-      migration,
-      mode: "apply",
-      env: options.env,
-      docClient,
-      dynamoClient,
-      migrationsTableName,
-      logger,
-      artifactsDir,
-      gitSha: options.gitSha ?? process.env.GITHUB_SHA,
-    });
-    rows.push(result.row);
-    if (result.exitCode !== 0) {
-      exitCode = result.exitCode;
+    try {
+      const result = await runSingleMigration({
+        migration,
+        mode: "apply",
+        env: options.env,
+        docClient,
+        dynamoClient,
+        migrationsTableName,
+        logger,
+        artifactsDir,
+        gitSha: options.gitSha ?? process.env.GITHUB_SHA,
+      });
+      rows.push(result.row);
+      if (result.exitCode !== 0) {
+        exitCode = result.exitCode;
+        notes.push(
+          `Stopped ${options.phase} phase after migration \`${migration.id}\` failed; later migrations in this phase were not run.`,
+        );
+        break;
+      }
+    } catch (error) {
+      if (!(error instanceof MigrationLedgerDoneUnrecordedError)) {
+        throw error;
+      }
+      exitCode = 1;
+      rows.push({
+        migrationId: migration.id,
+        phase: migration.phase,
+        risk: migration.risk,
+        mode: "apply",
+        status: "done-unrecorded",
+        statsSummary: error.message,
+      });
+      notes.push(error.message);
       notes.push(
-        `Stopped ${options.phase} phase after migration \`${migration.id}\` failed; later migrations in this phase were not run.`,
+        `Stopped ${options.phase} phase after migration \`${migration.id}\` left the ledger in running; later migrations in this phase were not run.`,
       );
       break;
     }
@@ -396,6 +483,92 @@ export async function runDeployPhase(
     notes: notes.length > 0 ? notes : undefined,
   });
   return { exitCode, rows, markdown };
+}
+
+export type LedgerRecoveryMode = "reset-lock" | "unlock" | "mark-done";
+
+export async function runLedgerRecovery(options: {
+  migrationId: string;
+  mode: LedgerRecoveryMode;
+  confirm: string;
+  docClient: MigrationDocClient;
+  migrationsTableName: string;
+  logger?: MigrationRunnerLogger;
+}): Promise<RunSingleMigrationResult> {
+  const logger = options.logger ?? defaultLogger;
+  const summaryMode = options.mode;
+  if (options.confirm !== options.migrationId) {
+    const message = `Recovery mode ${options.mode} requires --confirm to equal --id ${options.migrationId}`;
+    logger.error(message);
+    return {
+      exitCode: 1,
+      row: {
+        migrationId: options.migrationId,
+        phase: "recovery",
+        risk: "high",
+        mode: summaryMode,
+        status: "confirm-required",
+        statsSummary: message,
+      },
+    };
+  }
+
+  try {
+    if (options.mode === "mark-done") {
+      const existing = await getLedgerItem(
+        options.docClient,
+        options.migrationsTableName,
+        options.migrationId,
+      );
+      await markRunningMigrationDone(
+        options.docClient,
+        options.migrationsTableName,
+        options.migrationId,
+        {
+          appliedAt: new Date().toISOString(),
+          stats: existing?.stats ?? {},
+        },
+      );
+    } else {
+      await resetRunningMigrationLock(
+        options.docClient,
+        options.migrationsTableName,
+        options.migrationId,
+        {
+          failedAt: new Date().toISOString(),
+          error: `Operator ${options.mode}: cleared stuck running lock after verifying apply state`,
+        },
+      );
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(message);
+    return {
+      exitCode: 1,
+      row: {
+        migrationId: options.migrationId,
+        phase: "recovery",
+        risk: "high",
+        mode: summaryMode,
+        status: "refused",
+        statsSummary: message,
+      },
+    };
+  }
+
+  const status = options.mode === "mark-done" ? "done" : "failed";
+  logger.info(`Ledger recovery ${options.mode} completed for ${options.migrationId}`);
+  return {
+    exitCode: 0,
+    row: {
+      migrationId: options.migrationId,
+      phase: "recovery",
+      risk: "high",
+      mode: summaryMode,
+      status,
+      statsSummary: "—",
+    },
+  };
 }
 
 export { MigrationLedgerConflictError };
