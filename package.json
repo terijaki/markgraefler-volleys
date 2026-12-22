@@ -16,7 +16,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "start": "node app/.output/server/index.mjs",
-    "test": "bun test --isolate=modules",
+    "test": "bun test --isolate",
     "test:e2e": "playwright test",
     "lint": "bun lint --no-script",
     "fmt": "bun fmt --no-script",

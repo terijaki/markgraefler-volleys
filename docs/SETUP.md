@@ -84,7 +84,7 @@ bun run dev         # Start local dev server
 bun lint            # Lint
 bun fmt --check     # Format check
 bun check           # Typecheck
-bun run test        # Unit/integration tests (bun:test, --isolate=modules)
+bun run test        # Unit/integration tests (bun:test, --isolate)
 bun run test:e2e    # Playwright E2E (requires a running app URL)
 bun run verify      # Lint + format check + typecheck + tests
 

@@ -21,7 +21,7 @@ Subfolder-level `AGENTS.md` files contain additional context for specific areas 
 - **Lint / format / typecheck:**
   - `bun lint` / `bun fmt` / `bun check` (configured in `bunfig.toml`)
   - `bun run verify` (lint + format check + typecheck + tests)
-- **Tests:** `bun run test` (passes `--isolate=modules` so `vi.mock` stays per-file). Prefer `bun run test` over plain `bun test` for the full suite. Single file: `bun test --isolate=modules <path/to/test>`. Playwright E2E stays under `bun run test:e2e`.
+- **Tests:** `bun run test` (passes `--isolate` so each file gets a fresh global and `vi.mock` stays per-file). Prefer `bun run test` over plain `bun test` for the full suite. Single file: `bun test --isolate <path/to/test>`. Playwright E2E stays under `bun run test:e2e`. `--isolate=modules` reuses one global across files and can stall CDK/jsii synth in later stack tests.
 - **DB / scripts:** `bun run db:seed:sams` (SAMS provider fixtures only); `bun run db:migrate` (DynamoDB migration runner)
 - **CDK:** `bun run cdk:synth:all`, `bun run cdk:deploy`, `bun run cdk:deploy:all` (dev scripts use AWS profile `mv-dev`; prod scripts use `mv-prod`). Authenticate via AWS SSO before running CDK commands — see `docs/SETUP.md` for setup instructions.
 - **WebApp build prep:** `bun run build` (outputs `.output/` with Nitro server + static assets, including generated content images).

@@ -61,7 +61,7 @@ jobs:
         run: bun run check
 
       - name: Run tests
-        run: bun test --isolate=modules --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
+        run: bun test --isolate --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
 
       - name: Unit test summary
         if: always()
@@ -164,7 +164,7 @@ jobs:
         run: bun run check
 
       - name: Run tests
-        run: bun test --isolate=modules --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
+        run: bun test --isolate --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
 
       - name: Unit test summary
         if: always()
