@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
-vi.mock("@webapp/server/functions/sams", () => ({
+void vi.mock("@webapp/server/functions/sams", () => ({
   listSamsTeamsFn: vi.fn(),
 }));
 

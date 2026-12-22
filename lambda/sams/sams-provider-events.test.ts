@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import { parseSamsEventFromSqsBody, SamsEventType } from "sams-provider-events";
 import type { SamsRepositories } from "@/lib/db/repositories/create-sams-repositories";
 import {
@@ -9,7 +9,7 @@ import {
   samsProviderEventFixtures,
 } from "@/fixtures/sams-provider-events";
 
-vi.mock("./club-logo-upload", () => ({
+void vi.mock("./club-logo-upload", () => ({
   uploadClubLogoToS3: vi.fn().mockResolvedValue(undefined),
 }));
 

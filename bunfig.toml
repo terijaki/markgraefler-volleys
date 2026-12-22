@@ -7,7 +7,7 @@ linker = "hoisted"
 auto = "disable"
 # Only install package versions published at least 3 days ago
 minimumReleaseAge = 259200
-minimumReleaseAgeExcludes = ["bun-types", "sams-provider-events"]
+minimumReleaseAgeExcludes = ["bun-types", "@types/bun", "sams-provider-events"]
 
 [fmt]
 # Match prior formatter line length to avoid a repo-wide reflow on migration.
@@ -32,3 +32,8 @@ rules = { "react-hooks/rules-of-hooks" = "off" }
 # Route `errorComponent` callbacks are React components; the nested arrow form confuses the detector.
 files = ["app/src/routes/__root.tsx", "app/src/routes/_layout.tsx"]
 rules = { "react-hooks/rules-of-hooks" = "off" }
+
+[test]
+# Exclude Playwright E2E specs from default `bun test` (they use @playwright/test).
+pathIgnorePatterns = ["e2e/**"]
+preload = ["./scripts/test-preload.ts"]

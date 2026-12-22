@@ -13,6 +13,8 @@ const PIN_PATTERNS: ReadonlyArray<{ pin: string; source: string }> = [
   { pin: "bun-v", source: String.raw`bun-v${VERSION}` },
   { pin: "bun-types", source: String.raw`["']bun-types["']\s*:\s*["']${VERSION}["']` },
   { pin: "bun-types", source: String.raw`bun-types@${VERSION}` },
+  { pin: "@types/bun", source: String.raw`["']@types/bun["']\s*:\s*["']${VERSION}["']` },
+  { pin: "@types/bun", source: String.raw`@types/bun@${VERSION}` },
   { pin: "BUN_VERSION", source: String.raw`BUN_VERSION\s*[:=]\s*["']?${VERSION}` },
   { pin: "BUN_VERSION", source: String.raw`BUN_VERSION[^\n]{0,80}?["']${VERSION}["']` },
   { pin: "bun-version", source: String.raw`bun-version\s*:\s*["']?${VERSION}` },

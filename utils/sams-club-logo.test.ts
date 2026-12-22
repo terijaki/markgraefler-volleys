@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { cloudfrontLogoUrlFromS3Key, resolveClubLogoUrl } from "./sams-club-logo";
 
 const CF = "https://media.example.com";

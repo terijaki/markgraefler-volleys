@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { LIVE_TICKER_REFETCH_MS, liveTickerQueryOptions } from "./dataQueries";
 
 describe("liveTickerQueryOptions", () => {

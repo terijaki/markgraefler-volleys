@@ -2,7 +2,7 @@ import type { Entity } from "dynamodb-toolbox/entity";
 import { EntityDTO } from "dynamodb-toolbox/entity/actions/dto";
 import { EntityFormatter } from "dynamodb-toolbox/entity/actions/format";
 import { EntityParser } from "dynamodb-toolbox/entity/actions/parse";
-import { expect } from "vitest";
+import { expect } from "bun:test";
 import type { z } from "zod";
 
 /** DynamoDB key / metadata attrs excluded from business-field parity checks */

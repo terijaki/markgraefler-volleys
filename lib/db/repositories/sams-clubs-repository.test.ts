@@ -7,7 +7,7 @@ import {
   QueryCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { samsClubPk, SK_METADATA } from "../key-constants";
 import { SamsTableIndexes } from "../table-indexes";
 import { SamsClubsRepository } from "./sams-clubs-repository";

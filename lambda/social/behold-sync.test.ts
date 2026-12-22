@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 
 vi.hoisted(() => {
   process.env.SOCIAL_TABLE_NAME = "test-social";
   process.env.BEHOLD_FEED_URL = "https://feeds.behold.so/test";
 });
 
-vi.mock("../utils/sentry", () => ({
+void vi.mock("../utils/sentry", () => ({
   Sentry: {
     addBreadcrumb: vi.fn(),
     captureException: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock("../utils/sentry", () => ({
   },
 }));
 
-vi.mock("@/lib/db/social-feed-store", () => ({
+void vi.mock("@/lib/db/social-feed-store", () => ({
   writeBeholdFeed: vi.fn(),
 }));
 

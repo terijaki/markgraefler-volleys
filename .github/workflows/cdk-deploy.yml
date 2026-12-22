@@ -61,11 +61,11 @@ jobs:
         run: bun run check
 
       - name: Run tests
-        run: bun run test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
+        run: bun test --isolate=modules --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
 
       - name: Unit test summary
         if: always()
-        run: bun run ci:vitest-summary
+        run: bun run ci:test-summary junit-unit.xml
 
       - name: CDK Diff
         run: bunx cdk diff --all
@@ -144,11 +144,11 @@ jobs:
         run: bun run check
 
       - name: Run tests
-        run: bun run test --reporter=github-actions --reporter=json --outputFile=vitest-results.json
+        run: bun test --isolate=modules --reporter=junit --reporter-outfile=junit-unit.xml --reporter-junit-suites=flat
 
       - name: Unit test summary
         if: always()
-        run: bun run ci:vitest-summary
+        run: bun run ci:test-summary junit-unit.xml
 
       - name: CDK Synth
         run: bunx cdk synth --all

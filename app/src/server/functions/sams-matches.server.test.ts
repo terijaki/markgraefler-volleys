@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import dayjs from "dayjs";
 import type { SamsProjectionMatchInput } from "@/lib/db/schemas";
 import { handleGetSamsMatches, handleLoadMatchesIndexRouteData } from "./sams.server";
@@ -9,16 +9,16 @@ const mockListMatchesForSportsclubs = vi.fn();
 const mockListMatchesForTeam = vi.fn();
 const mockHandleListTeams = vi.fn();
 
-vi.mock("../queries", () => ({
+void vi.mock("../queries", () => ({
   getAllSamsTeams: () => mockGetAllSamsTeams(),
   getSamsClubByNameSlug: (slug: string) => mockGetSamsClubByNameSlug(slug),
 }));
 
-vi.mock("@webapp/content", () => ({
+void vi.mock("@webapp/content", () => ({
   getPublicTeams: () => mockHandleListTeams(),
 }));
 
-vi.mock("@/lib/db/repositories", async (importOriginal) => {
+void vi.mock("@/lib/db/repositories", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/db/repositories")>();
   return {
     ...actual,

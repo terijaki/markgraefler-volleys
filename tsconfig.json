@@ -26,9 +26,10 @@
     },
     /* Linting */
     "noFallthroughCasesInSwitch": true,
-    /* Types */
-    "types": ["node"]
+    /* Types — bun includes Node typings used across CDK/lambdas/scripts */
+    "types": ["bun"]
   },
+
   "include": ["**/*.ts", "**/*.tsx", ".agents/**/*.ts"],
   "exclude": [
     "node_modules",
