@@ -32,6 +32,9 @@ jobs:
               ".github/workflows/cdk-deploy.yml",
               ".github/workflows/cdk-destroy.yml",
               ".github/workflows/critical-path-label.yml",
+              ".github/workflows/run-migration.yml",
+              "migrations/**",
+              "lib/migrations-stack*",
             ];
 
             const LABEL_NAME = "critical-path";

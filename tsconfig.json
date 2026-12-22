@@ -33,7 +33,6 @@
   "include": ["**/*.ts", "**/*.tsx", ".agents/**/*.ts"],
   "exclude": [
     "node_modules",
-    "data/migrations",
     "apps/*/src/**", // required to avoid TS errors between different app tsconfigs
     "app/src/**" // required to avoid TS errors between different app tsconfigs
   ]

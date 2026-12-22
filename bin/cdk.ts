@@ -10,6 +10,7 @@ import { DnsStack } from "../lib/dns-stack";
 import { MailInfraStack } from "../lib/mail-infra-stack";
 import { MailStack } from "../lib/mail-stack";
 import { MediaStack } from "../lib/media-stack";
+import { MigrationsStack } from "../lib/migrations-stack";
 import { MonitoringStack } from "../lib/monitoring-stack";
 import { SamsStack } from "../lib/sams-stack";
 import { SocialMediaStack } from "../lib/social-media-stack";
@@ -55,6 +56,7 @@ if (deployMailInfra) {
   const webappStackName = stackName("WebAppStack");
   const samsStackName = stackName("SamsStack");
   const socialMediaStackName = stackName("SocialMediaStack");
+  const migrationsStackName = stackName("MigrationsStack");
   const dnsStackName = stackName("DnsStack");
   const budgetStackName = stackName("BudgetStack");
   const monitoringStackName = stackName("MonitoringStack");
@@ -106,6 +108,11 @@ if (deployMailInfra) {
   const socialMediaStack = new SocialMediaStack(app, socialMediaStackName, {
     ...commonStackProps,
     description: `Social Media API Services (${envLabel})`,
+  });
+
+  new MigrationsStack(app, migrationsStackName, {
+    ...commonStackProps,
+    description: `DynamoDB migrations ledger (${envLabel})`,
   });
 
   const webappStack = new WebAppStack(app, webappStackName, {

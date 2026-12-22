@@ -64,6 +64,17 @@ export function computeSamsDataTableName(environment: string, branch: string): s
   return `sams-data-${environment}${computeResourceBranchSuffix(environment, branch)}`;
 }
 
+/** Environment variable name for the migrations ledger table */
+export const MIGRATIONS_TABLE_ENV_VAR = "MIGRATIONS_TABLE_NAME" as const;
+
+/**
+ * Compute the canonical migrations ledger table name for a given environment and branch.
+ * Single source of truth used by MigrationsStack and the migration runner.
+ */
+export function computeMigrationsTableName(environment: string, branch: string): string {
+  return `migrations-${environment}${computeResourceBranchSuffix(environment, branch)}`;
+}
+
 export const tableEnvironmentSchema = z.object({
   SAMS_TABLE_NAME: z.string().trim().min(1),
 });

@@ -70,9 +70,29 @@ jobs:
       - name: CDK Diff
         run: bunx cdk diff --all
 
+      - name: Run pre-deploy DynamoDB migrations
+        env:
+          MIGRATION_ARTIFACTS_DIR: migration-artifacts
+          CDK_BRANCH_OVERWRITE: ${{ github.ref_name }}
+        run: bun run db:migrate --phase pre-deploy --mode apply --risk low
+
       - name: CDK Deploy
         run: |
           bunx cdk deploy --require-approval never --all --outputs-file cdk-outputs.json --concurrency 8
+
+      - name: Run post-deploy DynamoDB migrations
+        env:
+          MIGRATION_ARTIFACTS_DIR: migration-artifacts
+          CDK_BRANCH_OVERWRITE: ${{ github.ref_name }}
+        run: bun run db:migrate --phase post-deploy --mode apply --risk low
+
+      - name: Upload migration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-artifacts-${{ github.run_id }}
+          path: migration-artifacts/
+          if-no-files-found: ignore
 
       - name: Wait for SAMS processor event source
         if: github.ref != 'refs/heads/main'
