@@ -42,8 +42,15 @@ export default defineConfig(async () => {
           streaming: true,
         },
         hooks: {
-          "rollup:before"(_nitro, rollupConfig) {
-            rollupConfig.input = resolve(process.cwd(), "app/lambda/aws-lambda-streaming.ts");
+          // Prefer build:config over deprecated rollup:before (nitro 3.0.26122300+).
+          // Run after the aws-lambda preset appends "-streaming" so we replace the
+          // final entry with the Sentry-wrapped streaming handler.
+          "build:config"(_nitro, buildConfig) {
+            const config = buildConfig.rollup ?? buildConfig.rolldown;
+            if (!config) {
+              return;
+            }
+            config.input = resolve(process.cwd(), "app/lambda/aws-lambda-streaming.ts");
           },
         },
         output: {

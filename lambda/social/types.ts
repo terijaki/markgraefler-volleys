@@ -43,7 +43,8 @@ const BeholdColorPaletteSchema = z.object({
 const BeholdChildPostSchema = z.object({
   id: z.string(),
   mediaType: z.string(),
-  mediaUrl: z.url(),
+  // @behold/types@0.4 allows null when media is unavailable.
+  mediaUrl: z.url().nullable(),
   sizes: BeholdSizesSchema,
   colorPalette: BeholdColorPaletteSchema,
 });
@@ -59,7 +60,8 @@ export const BeholdPostSchema = z.object({
   permalink: z.string(),
   mediaType: z.enum(["IMAGE", "VIDEO", "CAROUSEL_ALBUM"]),
   isReel: z.boolean().optional(),
-  mediaUrl: z.url(),
+  // @behold/types@0.4 allows null when media is unavailable.
+  mediaUrl: z.url().nullable(),
   thumbnailUrl: z.url().optional(),
   sizes: BeholdSizesSchema,
   caption: z.string(),
