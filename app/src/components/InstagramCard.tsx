@@ -108,7 +108,7 @@ export default function InstagramCard({ post, postIndex, isPortrait }: Instagram
           w={isPortrait ? "100%" : LANDSCAPE_MEDIA_WIDTH}
           style={{ overflow: "hidden", flexShrink: 0 }}
         >
-          {isVideo && (
+          {isVideo && mediaUrl && (
             <video
               ref={videoRef}
               src={mediaUrl}

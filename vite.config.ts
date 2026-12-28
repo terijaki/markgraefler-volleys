@@ -42,8 +42,17 @@ export default defineConfig(async () => {
           streaming: true,
         },
         hooks: {
-          "rollup:before"(_nitro, rollupConfig) {
-            rollupConfig.input = resolve(process.cwd(), "app/lambda/aws-lambda-streaming.ts");
+          // Runs after the aws-lambda preset's build:config appends "-streaming" to the
+          // input, so this replaces the final entry with the Sentry-wrapped handler.
+          // Throwing keeps a builder change from silently shipping an unwrapped Lambda.
+          "build:config"(_nitro, buildConfig) {
+            const config = buildConfig.rollup ?? buildConfig.rolldown;
+            if (!config) {
+              throw new Error(
+                `Nitro builder "${buildConfig.builder}" exposes no rollup/rolldown config; cannot install the Sentry-wrapped Lambda entry.`,
+              );
+            }
+            config.input = resolve(process.cwd(), "app/lambda/aws-lambda-streaming.ts");
           },
         },
         output: {
